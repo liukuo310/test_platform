@@ -22,7 +22,9 @@ def update_user_level(request):
 
             return JsonResponse({
                 'status': 'success',
-                'message': f'用户 {uid} 的等级已更新为 LV{level}'
+                'message': f'用户 {uid} 的等级已更新为 LV{level} '
+                           f'表名：user_level， 命令行：UPDATE user_level SET level = {level} WHERE uid = {uid}'
+                           f'redis: HSET user_level:{uid} level {level}'
             })
         except Exception as e:
             return JsonResponse({
@@ -51,6 +53,8 @@ def update_user_points(request):
             return JsonResponse({
                 'status': 'success',
                 'message': f'用户 {uid} 的积分已{action}{abs(points)}点'
+                           f'表名：user_points， 命令行：UPDATE user_points SET points = points + {points} WHERE uid = {uid}'
+                           f'redis: HSET user_points:{uid} points {points}'
             })
         except Exception as e:
             return JsonResponse({
@@ -80,6 +84,8 @@ def update_user_status(request):
             return JsonResponse({
                 'status': 'success',
                 'message': f'用户 {uid} 已{action_text}'
+                           f'表名：user_status， 命令行：UPDATE user_status SET status = {action} WHERE uid = {uid}'
+                           f'redis: HSET user_status:{uid} status {action}'
             })
         except Exception as e:
             return JsonResponse({
@@ -104,9 +110,16 @@ def batch_operation(request):
 
             # TODO: 实现具体的业务逻辑
 
+            # 将 UID 列表转换为字符串格式，用于 SQL 和 Redis
+            uids_str = ', '.join([str(uid) for uid in uids])
+            uids_tuple = f"({uids_str})"
+
             return JsonResponse({
                 'status': 'success',
-                'message': f'成功处理 {len(uids)} 个用户'
+                'message': f'成功处理 {len(uids)} 个用户\n'
+                           f'表名：user_status\n'
+                           f'命令行：UPDATE user_status SET status = \'{action}\' WHERE uid IN {uids_tuple}\n'
+                           f'redis: 批量执行 HSET user_status:{{uid}} status {action} (对每个uid执行，共{len(uids)}次)'
             })
         except Exception as e:
             return JsonResponse({
@@ -118,5 +131,3 @@ def batch_operation(request):
         'status': 'error',
         'message': '不支持的请求方法'
     }, status=405)
-
-

@@ -13,7 +13,7 @@ class Api(models.Model):
     hoster_name = models.CharField(max_length=60, verbose_name="作者名称", null=True)
     base_url = models.CharField(max_length=60, verbose_name="接口域名", null=True)
     api_path = models.CharField(max_length=60, verbose_name="接口地址", null=True)
-    headers = models.CharField(max_length=60, verbose_name="请求头", null=True)
+    headers = models.JSONField(verbose_name="请求头", null=True, blank=True, default=dict)
     method = models.CharField(max_length=60, verbose_name="请求方式", null=True)
     body = models.JSONField(verbose_name="请求体", null=True, blank=True, default=dict)
     params = models.JSONField(verbose_name="请求参数", null=True, blank=True, default=dict)
@@ -34,13 +34,14 @@ class Api(models.Model):
         }
 
 
+
 class ApiUsing(models.Model):
     id = models.AutoField(primary_key=True)
     case_id = models.ForeignKey("Case", on_delete=models.CASCADE)
     hoster_name = models.CharField(max_length=60, verbose_name="作者名称")
     api_id = models.CharField(max_length=60, verbose_name="接口ID")
     params = models.JSONField(verbose_name="请求参数", null=True, blank=True, default=dict)
-    headers = models.CharField(max_length=60, verbose_name="请求头")
+    headers = models.JSONField(verbose_name="请求头", null=True, blank=True, default=dict)
     body = models.JSONField(verbose_name="请求体", null=True, blank=True, default=dict)
     method = models.CharField(max_length=60, verbose_name="请求方式")
     assert_result = models.CharField(max_length=60, verbose_name="预期结果")
@@ -57,7 +58,6 @@ class ApiUsing(models.Model):
             "assert_result": self.assert_result,
             "globla_values": self.globla_values
         }
-
 
 class Case(models.Model):
     id = models.AutoField(primary_key=True)

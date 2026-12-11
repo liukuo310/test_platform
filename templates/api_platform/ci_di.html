@@ -531,12 +531,85 @@ $(document).ready(function () {
             success: function(response) {
                 $("#test_loading").addClass("hidden");
                 $("#start_test_btn").prop("disabled", false).removeClass("opacity-50");
-                var html = '<div class="bg-green-50 border-l-4 border-green-500 p-3 rounded mb-3">';
+
+                var html = '<div class="bg-green-50 border-l-4 border-green-500 p-3 rounded mb-4">';
                 html += '<p class="text-green-700 font-semibold"><i class="fas fa-check-circle"></i> 运行成功</p></div>';
-                html += '<div class="bg-white border border-gray-300 rounded p-3">';
-                html += '<p class="text-sm font-semibold text-gray-700 mb-2">返回结果：</p>';
-                html += '<pre class="bg-gray-100 p-3 rounded overflow-x-auto text-sm">' + JSON.stringify(response.data, null, 2) + '</pre>';
-                html += '</div>';
+
+                // 处理返回的测试结果数据
+                if (response.data && Array.isArray(response.data)) {
+                    response.data.forEach(function(caseResult, caseIndex) {
+                        // Case标题
+                        html += '<div class="mb-8">';
+                        html += '<div class="bg-gradient-to-r from-indigo-600 to-purple-600 text-white px-5 py-4 rounded-t-lg">';
+                        html += '<h3 class="font-bold text-xl"><i class="fas fa-tasks mr-2"></i>测试用例 ' + (caseIndex + 1) + '</h3>';
+                        html += '</div>';
+
+                        // 判断caseResult是否是数组（包含多个接口）
+                        if (Array.isArray(caseResult)) {
+                            // 按接口地址分组显示
+                            caseResult.forEach(function(apiResult, apiIndex) {
+                                html += '<div class="ml-4 mt-4 border-2 border-gray-300 rounded-lg overflow-hidden">';
+
+                                // 接口地址标题栏
+                                var apiUrl = apiResult.url || apiResult.api_path || '未知接口';
+                                html += '<div class="bg-gradient-to-r from-blue-500 to-cyan-500 text-white px-4 py-3">';
+                                html += '<div class="flex items-center justify-between">';
+                                html += '<h4 class="font-bold text-base"><i class="fas fa-link mr-2"></i>' + apiUrl + '</h4>';
+                                html += '<span class="text-xs bg-white bg-opacity-20 px-2 py-1 rounded">接口 ' + (apiIndex + 1) + '</span>';
+                                html += '</div>';
+                                html += '</div>';
+
+                                // 请求参数
+                                html += '<div class="bg-orange-50 border-b border-orange-200 px-4 py-3">';
+                                html += '<p class="text-sm font-bold text-orange-700 mb-2"><i class="fas fa-sign-in-alt mr-2"></i>请求参数</p>';
+                                html += '<div class="bg-white border border-orange-300 rounded-md px-3 py-2">';
+                                if (apiResult.request_params || apiResult.params) {
+                                    html += '<pre class="text-orange-600 text-sm whitespace-pre-wrap break-words">' + JSON.stringify(apiResult.request_params || apiResult.params, null, 2) + '</pre>';
+                                } else {
+                                    html += '<span class="text-gray-400 text-sm italic">无请求参数</span>';
+                                }
+                                html += '</div>';
+                                html += '</div>';
+
+                                // 响应结果
+                                html += '<div class="bg-green-50 px-4 py-3">';
+                                html += '<p class="text-sm font-bold text-green-700 mb-2"><i class="fas fa-sign-out-alt mr-2"></i>响应结果</p>';
+                                html += '<div class="bg-white border border-green-300 rounded-md px-3 py-2 max-h-64 overflow-y-auto">';
+                                if (apiResult.response_data || apiResult.result) {
+                                    html += '<pre class="text-green-600 text-sm whitespace-pre-wrap break-words">' + JSON.stringify(apiResult.response_data || apiResult.result, null, 2) + '</pre>';
+                                } else {
+                                    html += '<pre class="text-green-600 text-sm whitespace-pre-wrap break-words">' + JSON.stringify(apiResult, null, 2) + '</pre>';
+                                }
+                                html += '</div>';
+                                html += '</div>';
+
+                                html += '</div>';
+                            });
+                        } else {
+                            // 单个结果直接显示
+                            html += '<div class="ml-4 mt-4 border-2 border-gray-300 rounded-lg overflow-hidden">';
+                            html += '<div class="bg-gradient-to-r from-blue-500 to-cyan-500 text-white px-4 py-3">';
+                            html += '<h4 class="font-bold text-base"><i class="fas fa-link mr-2"></i>接口结果</h4>';
+                            html += '</div>';
+                            html += '<div class="bg-green-50 px-4 py-3">';
+                            html += '<p class="text-sm font-bold text-green-700 mb-2"><i class="fas fa-sign-out-alt mr-2"></i>响应结果</p>';
+                            html += '<div class="bg-white border border-green-300 rounded-md px-3 py-2 max-h-64 overflow-y-auto">';
+                            html += '<pre class="text-green-600 text-sm whitespace-pre-wrap break-words">' + JSON.stringify(caseResult, null, 2) + '</pre>';
+                            html += '</div>';
+                            html += '</div>';
+                            html += '</div>';
+                        }
+
+                        html += '</div>';
+                    });
+                } else {
+                    // 如果不是数组格式，直接显示原始数据
+                    html += '<div class="bg-white border border-gray-300 rounded p-4">';
+                    html += '<p class="text-sm font-semibold text-gray-700 mb-2">返回结果：</p>';
+                    html += '<pre class="bg-gray-100 p-3 rounded overflow-x-auto text-sm">' + JSON.stringify(response.data, null, 2) + '</pre>';
+                    html += '</div>';
+                }
+
                 $("#test_result").html(html);
             },
             error: function(xhr) {
@@ -647,7 +720,7 @@ function createEditButton(taskId) {
 }
 
 function createTestButton(item) {
-    return '<button class="test-btn bg-purple-500 hover:bg-purple-600 text-white py-1 px-3 rounded text-xs focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500" data-task-name="' + (item.name || '') + '" data-task-model="' + (item.models || '') + '" data-task-tag="' + (item.tag || '') + '">测试</button>';
+    return '<button class="test-btn bg-purple-500 hover:bg-purple-600 text-white py-1 px-3 rounded text-xs focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500" data-task-name="' + (item.name || '') + '" data-task-model="' + (item.task_model || '') + '" data-task-tag="' + (item.task_tag || '') + '">测试</button>';
 }
 
 function createDeleteButton(taskId) {

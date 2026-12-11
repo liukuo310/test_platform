@@ -1,4 +1,5 @@
 import json
+import time
 import requests
 from django.contrib.admin.templatetags.admin_list import result_list
 from django.shortcuts import render
@@ -9,7 +10,13 @@ from api_platform.models import Api, Case, ApiUsing, Task
 from plat.models import User
 from django.views.decorators.csrf import csrf_exempt
 from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
-from django.conf import settings
+
+
+en_map = {
+            "1": "http://127.0.0.1:8000/",
+            "2": "http://127.0.0.1:8000/",
+            "3": "http://127.0.0.1:8000/",
+        }
 
 
 def api_main_view(request):
@@ -235,6 +242,8 @@ def update_case(request):
         case.publish = data.get("case_publish")
         api_using_ids_list = data.get("api_using_ids")
         case.annotation = data.get("case_desc")
+        case.model = data.get("case_model", "")
+        case.tag = data.get("case_tag", "")
         for index, new_api_data in enumerate(new_api_list):
             api_using_id = new_api_data.get("api_using_id", 0)
             api_id = new_api_data.get("api_id")
@@ -348,6 +357,8 @@ def create_case(request):
         publish=False,
         api_ids=[],
         annotation=data.get("case_desc"),
+        model=data.get("case_model", ""),
+        tag=data.get("case_tag", ""),
     )
     case.save()
     api_data_list = data.get("api_data_list")
@@ -471,25 +482,32 @@ def run_test(request):
     try:
         data = json.loads(request.body)
         test_type = data.get("type")
-        en_re = data.get("environment")
-        en_map = settings.en_map
-        en = en_map.get(en_re, "http://127.0.0.1:8000/")  # 默认在测试环境运行
+        en_re = str(data.get("environment", "1"))  # 转换为字符串
+
+        en = en_map.get(en_re, "http://127.0.0.1:8000/")
+
+        print(f"选择的环境URL: {en}")
+        print("=" * 50)
+
         if test_type == "case":
             result = run_case(data.get("id"), en)
             return JsonResponse({'message': '用例运行成功', 'data': result}, status=200)
         elif test_type == "api":
+            print("测试运行接口")
             result = run_api(test_type, data.get("id"), en)
             return JsonResponse({'message': '接口运行成功', 'data': result}, status=200)
         elif test_type == "cidi":  # 持续集成
             pass
         else:
-            pass
+            return JsonResponse({'message': f'不支持的测试类型: {test_type}'}, status=400)
     except json.JSONDecodeError:
         return JsonResponse({'message': 'Invalid JSON format'}, status=400)
-    except User.DoesNotExist:
-        return JsonResponse({'message': 'User not found'}, status=404)
     except Exception as e:
+        print(f"运行测试异常: {str(e)}")
+        import traceback
+        traceback.print_exc()
         return JsonResponse({'message': f'Internal server error: {str(e)}'}, status=500)
+
 
 def run_api(api_type, api_id, en):
     """运行接口"""
@@ -498,15 +516,48 @@ def run_api(api_type, api_id, en):
         api_using = ApiUsing.objects.get(id=api_id)
         api = Api.objects.get(id=api_using.api_id)
         url = en + api.api_path
+        # ✅ 确保 URL 以斜杠结尾
+        if not url.endswith('/'):
+            url += '/'
+
+        # 确保 headers 和 body 是字典类型
         headers = api_using.headers
+        if isinstance(headers, str):
+            try:
+                headers = json.loads(headers)
+            except:
+                headers = {}
+
         method = api_using.method
         body = api_using.body
+        if isinstance(body, str):
+            try:
+                body = json.loads(body)
+            except:
+                body = {}
+        print(f"请求体:{body}", type(body))
     else:
         api = Api.objects.get(id=api_id)
         url = en + api.api_path
+        if not url.endswith('/'):
+            url += '/'
+        # 确保 headers 和 body 是字典类型
         headers = api.headers
+        if isinstance(headers, str):
+            try:
+                headers = json.loads(headers)
+            except:
+                headers = {}
+
         method = api.method
         body = api.body
+        if isinstance(body, str):
+            try:
+                body = json.loads(body)
+            except:
+                body = {}
+        print(f"请求体:{body}", type(body))
+        print(f"请求头:{headers}", type(headers))
     try:
         if method == "GET":
             response = requests.get(url, headers=headers)
@@ -679,11 +730,234 @@ def run_task(request):
     except Exception as e:
         return JsonResponse({'message': f'Internal server error: {str(e)}'}, status=500)
 
-def test_case(request):
-    """外部测试接口"""
+def test_get_body(request):
+    """用户登录接口"""
     body = request.body
     if not body:
         return JsonResponse({'message': 'Invalid JSON format'}, status=400)
     data = json.loads(body)
-    header = request.headers
-    return JsonResponse({'message': '测试接口返回成功', 'data': data}, status=200)
+    print(f"保存的请求体：{data}")
+    print(type(data))
+    username = data.get('username', '')
+    password = data.get('password', '')
+
+    # 模拟登录验证
+    if username == 'admin' and password == '123456':
+        return JsonResponse({
+            'code': 200,
+            'message': '登录成功',
+            'data': {
+                'token': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxMjM0NTZ9.abc123',
+                'user_id': 10001,
+                'username': 'admin',
+                'nickname': '测试用户',
+                'avatar': 'https://example.com/avatar.png',
+                'expires_in': 7200
+            }
+        }, status=200)
+    else:
+        return JsonResponse({
+            'code': 401,
+            'message': '用户名或密码错误',
+            'data': None
+        }, status=401)
+
+def test_case2(request):
+    """App初始化接口"""
+    body = request.body
+    if not body:
+        return JsonResponse({'message': 'Invalid JSON format'}, status=400)
+    return JsonResponse({
+        'code': 200,
+        'message': '初始化成功',
+        'data': {
+            'config': {
+                'server_time': 1698765432,
+                'version': "3.2.2",
+                'update_required': False,
+                'maintenance_mode': False
+            },
+            'features': {
+                'gift_enabled': True,
+                'payment_enabled': True,
+                'withdraw_enabled': True
+            },
+            'banner_list': [
+                {'id': 1, 'title': '活动1', 'image_url': 'https://example.com/banner1.jpg'},
+                {'id': 2, 'title': '活动2', 'image_url': 'https://example.com/banner2.jpg'}
+            ],
+            'notice': '欢迎使用测试平台'
+        }
+    }, status=200)
+
+
+def home_page(request):
+    """首页数据接口"""
+    body = request.body
+    if not body:
+        return JsonResponse({'message': 'Invalid JSON format'}, status=400)
+    return JsonResponse({
+        'code': 200,
+        'message': '获取成功',
+        'data': {
+            'user_info': {
+                'user_id': 10001,
+                'nickname': '测试用户',
+                'balance': 9999.99,
+                'level': 10,
+                'vip_status': True
+            },
+            'recommend_list': [
+                {'id': 1, 'title': '推荐内容1', 'cover': 'https://example.com/cover1.jpg'},
+                {'id': 2, 'title': '推荐内容2', 'cover': 'https://example.com/cover2.jpg'},
+                {'id': 3, 'title': '推荐内容3', 'cover': 'https://example.com/cover3.jpg'}
+            ],
+            'hot_list': [
+                {'id': 101, 'title': '热门内容1', 'view_count': 12345},
+                {'id': 102, 'title': '热门内容2', 'view_count': 9876}
+            ]
+        }
+    }, status=200)
+
+
+def send_gift(request):
+    """送礼接口"""
+    body = request.body
+    if not body:
+        return JsonResponse({'message': 'Invalid JSON format'}, status=400)
+
+    data = json.loads(body)
+    gift_id = data.get('gift_id', 0)
+    receiver_id = data.get('receiver_id', 0)
+    quantity = data.get('quantity', 1)
+
+
+    # 模拟送礼逻辑
+    gift_price = gift_id * 10  # 假设礼物价格
+
+    return JsonResponse({
+        'code': 200,
+        'message': '送礼成功',
+        'data': {
+            'gift_info': {
+                'gift_id': gift_id,
+                'gift_name': f'礼物{gift_id}',
+                'price': gift_price,
+                'quantity': quantity,
+                'total_cost': gift_price * quantity
+            },
+            'sender_balance': 8999.99,
+            'receiver_id': receiver_id,
+            'effect_url': 'https://example.com/gift_effect.mp4'
+        }
+    }, status=200)
+
+
+def payment(request):
+    """支付接口"""
+    body = request.body
+    if not body:
+        return JsonResponse({'message': 'Invalid JSON format'}, status=400)
+
+    data = json.loads(body)
+    order_id = data.get('order_id', '')
+    amount = data.get('amount', 0)
+    payment_method = data.get('payment_method', 'wechat')  # wechat/alipay
+
+    # 模拟支付处理
+    transaction_id = f'TXN{order_id}{int(time.time())}'
+
+    return JsonResponse({
+        'code': 200,
+        'message': '支付成功',
+        'data': {
+            'order_id': order_id,
+            'transaction_id': transaction_id,
+            'amount': amount,
+            'payment_method': payment_method,
+            'pay_time': time.strftime('%Y-%m-%d %H:%M:%S'),
+            'status': 'paid'
+        }
+    }, status=200)
+
+
+def withdraw(request):
+    """提现接口"""
+    body = request.body
+    if not body:
+        return JsonResponse({'message': 'Invalid JSON format'}, status=400)
+
+    data = json.loads(body)
+    amount = data.get('amount', 0)
+    account_type = data.get('account_type', 'alipay')  # alipay/wechat/bank
+    account_info = data.get('account_info', '')
+
+    # 模拟提现申请
+    withdraw_id = f'WD{int(time.time())}'
+
+    return JsonResponse({
+        'code': 200,
+        'message': '提现申请提交成功',
+        'data': {
+            'withdraw_id': withdraw_id,
+            'amount': amount,
+            'account_type': account_type,
+            'account_info': account_info,
+            'fee': amount * 0.01,  # 1%手续费
+            'actual_amount': amount * 0.99,
+            'status': 'processing',
+            'estimated_arrival': '1-3个工作日'
+        }
+    }, status=200)
+
+
+def logout(request):
+    """退出登录接口"""
+    body = request.body
+    if not body:
+        return JsonResponse({'message': 'Invalid JSON format'}, status=400)
+
+    data = json.loads(body)
+    token = data.get('token', '')
+
+    # 模拟退出登录（实际应该清除token）
+    return JsonResponse({
+        'code': 200,
+        'message': '退出登录成功',
+        'data': {
+            'token': token,
+            'logout_time': time.strftime('%Y-%m-%d %H:%M:%S')
+        }
+    }, status=200)
+
+
+def refresh_token(request):
+    """刷新Token接口"""
+    body = request.body
+    if not body:
+        return JsonResponse({'message': 'Invalid JSON format'}, status=400)
+
+    data = json.loads(body)
+    refresh_token = data.get('refresh_token', '')
+
+    # if not refresh_token:
+    #     return JsonResponse({
+    #         'code': 401,
+    #         'message': '缺少refresh_token',
+    #         'data': None
+    #     }, status=401)
+
+    # 模拟刷新token
+    new_token = f'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.new_token.{int(time.time())}'
+    new_refresh_token = f'refresh_{int(time.time())}'
+
+    return JsonResponse({
+        'code': 200,
+        'message': 'Token刷新成功',
+        'data': {
+            'token': new_token,
+            'refresh_token': new_refresh_token,
+            'expires_in': 7200,
+            'token_type': 'Bearer'
+        }
+    }, status=200)

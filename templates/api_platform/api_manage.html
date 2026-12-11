@@ -120,6 +120,42 @@
             }
         }
 
+        /* 表格横向滚动优化 */
+        .overflow-x-auto {
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        /* 表格单元格最大宽度限制 */
+        #results_table td {
+            max-width: 200px;
+        }
+
+        /* 请求头和请求体列的特殊样式 */
+        #results_table td:nth-child(7),
+        #results_table td:nth-child(8) {
+            max-width: 250px;
+            word-break: break-all;
+        }
+
+        /* 滚动条样式优化 */
+        .overflow-x-auto::-webkit-scrollbar {
+            height: 8px;
+        }
+
+        .overflow-x-auto::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 4px;
+        }
+
+        .overflow-x-auto::-webkit-scrollbar-thumb {
+            background: #888;
+            border-radius: 4px;
+        }
+
+        .overflow-x-auto::-webkit-scrollbar-thumb:hover {
+            background: #555;
+        }
     </style>
 </head>
 
@@ -178,7 +214,13 @@
 
             <div class="mb-3">
                 <label for="create_url" class="block text-sm font-medium text-gray-700">域名</label>
-                <input type="text" id="create_url" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                <select id="create_url" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                    <option value="http://127.0.0.1:8000">本机 127.0.0.1</option>
+                    <option value="http://test.example.com">测试环境</option>
+                    <option value="http://prod.example.com">线上环境</option>
+                    <option value="">自定义</option>
+                </select>
+                <input type="text" id="create_url_custom" class="mt-2 hidden w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm" placeholder="请输入自定义域名">
             </div>
 
             <div class="mb-3">
@@ -236,6 +278,7 @@
                 <div>
                     <label for="query_method" class="block text-sm font-medium text-gray-700">请求方式</label>
                     <select id="query_method" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                        <option value="">全部</option>
                         <option value="GET">GET</option>
                         <option value="POST">POST</option>
                         <option value="PUT">PUT</option>
@@ -259,8 +302,32 @@
         </div>
         <div id="result_list" class="mt-4 bg-white p-4 rounded-md shadow-md h-auto">
             <h2 class="text-lg font-bold mb-2">查询结果</h2>
-            <ul id="results" class="list-disc list-inside"></ul>
-
+            <!-- 添加横向滚动容器 -->
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-gray-200" id="results_table">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ID</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">接口作者</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">接口名称</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">接口域名</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">接口地址</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">请求方式</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">请求头</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">请求体</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">注释</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">发布</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">删除</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">修改</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">测试</th>
+                        </tr>
+                    </thead>
+                    <tbody class="bg-white divide-y divide-gray-200" id="results_tbody">
+                    </tbody>
+                </table>
+            </div>
+            <!-- 原来的 ul 隐藏，不再使用 -->
+            <ul id="results" class="hidden"></ul>
             <!-- 分页控件 -->
             <div id="pagination_controls" class="mt-4 flex items-center justify-between bg-white p-4 rounded-md shadow-md hidden">
                 <div class="flex items-center space-x-2">
@@ -505,21 +572,69 @@ $(document).ready(function () {
         $("#myModal").css("display", "none");
     });
 
+    // 监听域名下拉框变化
+    $("#create_url").change(function() {
+        var selectedValue = $(this).val();
+        if (selectedValue === "") {
+            $("#create_url_custom").removeClass("hidden").focus();
+        } else {
+            $("#create_url_custom").addClass("hidden");
+        }
+    });
+
     // 点击确定创建接口
     $("#confirm_create").click(function () {
         var fullCreateApiUrl = baseUrl + createApiPath; // 拼接完整的接口地址
 
+        // 获取最终的域名值（如果自定义输入框可见，则使用自定义值）
+        var finalUrl = $("#create_url_custom").hasClass("hidden") ?
+                       $("#create_url").val() :
+                       $("#create_url_custom").val();
+
+        // 验证并解析 body 字段
+        var bodyValue = $("#create_body").val().trim();
+        var parsedBody = {};
+
+        if (bodyValue) {
+            try {
+                parsedBody = JSON.parse(bodyValue);
+                if (typeof parsedBody !== 'object' || Array.isArray(parsedBody)) {
+                    alert('请求体必须是字典格式（JSON对象），例如: {"key": "value"}');
+                    return;
+                }
+            } catch (e) {
+                alert('请求体格式错误，请输入合法的 JSON 字典格式');
+                return;
+            }
+        }
+
+        // 验证并解析 headers 字段
+        var headersValue = $("#create_headers").val().trim();
+        var parsedHeaders = {};
+
+        if (headersValue) {
+            try {
+                parsedHeaders = JSON.parse(headersValue);
+                if (typeof parsedHeaders !== 'object' || Array.isArray(parsedHeaders)) {
+                    alert('请求头必须是字典格式（JSON对象）');
+                    return;
+                }
+            } catch (e) {
+                alert('请求头格式错误，请输入合法的 JSON 字典格式');
+                return;
+            }
+        }
+
         var postData = {
             api_name: $("#api_name").val(),
-            api_url: $("#create_url").val(),
+            api_url: finalUrl,
             api_path: $("#create_api_path").val(),
             api_method: $("#create_method").val(),
-            api_header: $("#create_headers").val(),
-            api_body: $("#create_body").val(),
-            api_params: $("#create_api_params").val(),  // 假设你有一个用于参数的输入框
+            api_header: parsedHeaders,   // ✅ 直接传对象，不要 stringify
+            api_body: parsedBody,        // ✅ 直接传对象，不要 stringify
+            api_params: {},
             api_desc: $("#create_annotation").val()
         };
-
         $.ajax({
             url: fullCreateApiUrl,
             type: "POST",
@@ -527,8 +642,8 @@ $(document).ready(function () {
                 withCredentials: true
             },
             crossDomain: true,
-            contentType: "application/json",  // 设置正确的 Content-Type 头
-            data: JSON.stringify(postData),  // 将数据转换为 JSON 字符串
+            contentType: "application/json",
+            data: JSON.stringify(postData),  // 这里会正确序列化整个对象
             beforeSend: function(xhr, settings) {
                 console.log("请求发送前 - cookies:", document.cookie);
                 var csrfToken = document.querySelector('[name=csrfmiddlewaretoken]')?.value;
@@ -540,9 +655,9 @@ $(document).ready(function () {
                 console.log("成功请求");
                 alert("创建接口成功");
                 $("#myModal").css("display", "none");
-                // // 清空创建表单中的所有输入框
                 $("#create_name").val("");
-                $("#create_url").val("");
+                $("#create_url").val("http://127.0.0.1:8000");
+                $("#create_url_custom").val("").addClass("hidden");
                 $("#create_api_path").val("");
                 $("#create_method").val("GET");
                 $("#create_headers").val("");
@@ -624,12 +739,12 @@ function performQuery() {
     console.log("当前浏览器所有 cookies:", document.cookie);
     var fullQueryApiUrl = baseUrl + queryApiPath;
 
+    // 构建查询数据对象
     var queryData = {
         author: $("#query_author").val(),
         name: $("#query_name").val(),
         base_url: $("#query_url").val(),
         api_url: $("#query_api_url").val(),
-        method: $("#query_method").val(),
         headers: $("#query_headers").val(),
         body: $("#query_body").val(),
         annotation: $("#query_annotation").val(),
@@ -638,95 +753,88 @@ function performQuery() {
         page_size: pageSize
     };
 
+    // ✅ 只有当请求方式不为空时才添加该字段
+    var method = $("#query_method").val();
+    if (method) {
+        queryData.method = method;
+    }
+
     $.ajax({
-        url: fullQueryApiUrl,
-        type: "POST",
-        contentType: "application/json",
-        data: JSON.stringify(queryData),
-        xhrFields: {
-            withCredentials: true
-        },
-        success: function (response) {
-            // 清空结果列表
-            $("#results").empty();
+            url: fullQueryApiUrl,
+            type: "POST",
+            contentType: "application/json",
+            data: JSON.stringify(queryData),
+            xhrFields: {
+                withCredentials: true
+            },
+            success: function (response) {
+                // 清空结果列表 - 改为清空 tbody
+                $("#results_tbody").empty();
 
-            // 处理分页数据
-            var data = response.data || [];
-            var pagination = response.pagination || {};
+                // 处理分页数据
+                var data = response.data || [];
+                var pagination = response.pagination || {};
 
-            // 更新分页信息
-            totalCount = pagination.total_count || 0;
-            totalPage = pagination.total_pages || 1;
-            currentPage = pagination.current_page || 1;
+                // 更新分页信息
+                totalCount = pagination.total_count || 0;
+                totalPage = pagination.total_pages || 1;
+                currentPage = pagination.current_page || 1;
 
-            // 更新分页控件显示
-            updatePaginationControls(pagination);
+                // 更新分页控件显示
+                updatePaginationControls(pagination);
 
-            if (data.length === 0) {
-                $("#results").append("<p class='text-center py-4 text-gray-500'>没有找到匹配的接口</p>");
-                $("#pagination_controls").addClass("hidden");
-            } else {
-                // 显示分页控件
-                $("#pagination_controls").removeClass("hidden");
+                if (data.length === 0) {
+                    // 修改：在 tbody 中添加空数据提示
+                    $("#results_tbody").append("<tr><td colspan='13' class='px-6 py-4 text-center text-sm text-gray-500'>没有找到匹配的接口</td></tr>");
+                    $("#pagination_controls").addClass("hidden");
+                } else {
+                    // 显示分页控件
+                    $("#pagination_controls").removeClass("hidden");
 
-                // 创建表格
-                var table = $("<table class='min-w-full divide-y divide-gray-200'></table>");
-                var thead = $("<thead class='bg-gray-50'></thead>");
-                var tbody = $("<tbody class='bg-white divide-y divide-gray-200'></tbody>");
+                    // 表体 - 直接添加到 tbody
+                    $.each(data, function (index, item_data) {
+                        var row = $("<tr class='hover:bg-gray-50'></tr>");
+                        console.log("item_data:", item_data);
+                        row.append("<td class='px-6 py-4 whitespace-nowrap text-sm text-gray-500'>" + (item_data.id || '') + "</td>");
+                        row.append("<td class='px-6 py-4 whitespace-nowrap text-sm text-gray-500'>" + (item_data.hoster_name || '') + "</td>");
+                        row.append("<td class='px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900'>" + (item_data.name || '') + "</td>");
+                        row.append("<td class='px-6 py-4 whitespace-nowrap text-sm text-gray-500'>" + (item_data.base_url || '') + "</td>");
+                        row.append("<td class='px-6 py-4 whitespace-nowrap text-sm text-gray-500'>" + (item_data.api_path || '') + "</td>");
+                        row.append("<td class='px-6 py-4 whitespace-nowrap text-sm text-gray-500'>" + (item_data.method || '') + "</td>");
 
-                // 表头
-                var headerRow = $("<tr></tr>");
-                headerRow.append("<th class='px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider'>ID</th>");
-                headerRow.append("<th class='px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider'>接口作者</th>");
-                headerRow.append("<th class='px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider'>接口名称</th>");
-                headerRow.append("<th class='px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider'>接口域名</th>");
-                headerRow.append("<th class='px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider'>接口地址</th>");
-                headerRow.append("<th class='px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider'>请求方式</th>");
-                headerRow.append("<th class='px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider'>请求头</th>");
-                headerRow.append("<th class='px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider'>请求体</th>");
-                headerRow.append("<th class='px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider'>注释</th>");
-                headerRow.append("<th class='px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider'>发布</th>");
-                headerRow.append("<th class='px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider'>删除</th>");
-                headerRow.append("<th class='px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider'>修改</th>");
-                headerRow.append("<th class='px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider'>测试</th>");
-                thead.append(headerRow);
+                        // 将对象转换为字符串显示，同时保留原始数据
+                        var headersStr = typeof item_data.headers === 'object' ? JSON.stringify(item_data.headers) : (item_data.headers || '');
+                        var bodyStr = typeof item_data.body === 'object' ? JSON.stringify(item_data.body) : (item_data.body || '');
 
-                // 表体
-                $.each(data, function (index, item_data) {
-                    var row = $("<tr class='hover:bg-gray-50'></tr>");
-                    console.log("item_data:", item_data);
-                    row.append("<td class='px-6 py-4 whitespace-nowrap text-sm text-gray-500'>" + (item_data.id || '') + "</td>");
-                    row.append("<td class='px-6 py-4 whitespace-nowrap text-sm text-gray-500'>" + (item_data.hoster_name || '') + "</td>");
-                    row.append("<td class='px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900'>" + (item_data.name || '') + "</td>");
-                    row.append("<td class='px-6 py-4 whitespace-nowrap text-sm text-gray-500'>" + (item_data.base_url || '') + "</td>");
-                    row.append("<td class='px-6 py-4 whitespace-nowrap text-sm text-gray-500'>" + (item_data.api_path || '') + "</td>");
-                    row.append("<td class='px-6 py-4 whitespace-nowrap text-sm text-gray-500'>" + (item_data.method || '') + "</td>");
-                    row.append("<td class='px-6 py-4 whitespace-nowrap text-sm text-gray-500'>" + (item_data.headers || '') + "</td>");
-                    row.append("<td class='px-6 py-4 whitespace-nowrap text-sm text-gray-500'>" + (item_data.body || '') + "</td>");
-                    row.append("<td class='px-6 py-4 whitespace-nowrap text-sm text-gray-500'>" + (item_data.desc || '') + "</td>");
-                    // 创建可点击的发布按钮
-                    console.log("item_data.id:", item_data.id);
-                    var publishButton = createPublishButton(item_data.id, item_data.publish);
-                    row.append("<td class='px-6 py-4 whitespace-nowrap text-sm'>" + publishButton + "</td>");
-                    var deleteButton = createDeleteButton(item_data.id);
-                    row.append("<td class='px-6 py-4 whitespace-nowrap text-sm'>" + deleteButton + "</td>");
-                    var editButton = createEditButton(item_data.id);
-                    row.append("<td class='px-6 py-4 whitespace-nowrap text-sm'>" + editButton + "</td>");
-                    var testButton = createTestButton(item_data.id, item_data.name);
-                    row.append("<td class='px-6 py-4 whitespace-nowrap text-sm'>" + testButton + "</td>");
-                    tbody.append(row);
-                });
+                        row.append("<td class='px-6 py-4 text-sm text-gray-500 max-w-xs truncate' title='" + headersStr + "'>" + headersStr + "</td>");
+                        row.append("<td class='px-6 py-4 text-sm text-gray-500 max-w-xs truncate' title='" + bodyStr + "'>" + bodyStr + "</td>");
+                        row.append("<td class='px-6 py-4 whitespace-nowrap text-sm text-gray-500'>" + (item_data.desc || '') + "</td>");
 
-                table.append(thead, tbody);
-                $("#results").append(table);
+                        // 创建可点击的发布按钮
+                        console.log("item_data.id:", item_data.id);
+                        var publishButton = createPublishButton(item_data.id, item_data.publish);
+                        row.append("<td class='px-6 py-4 whitespace-nowrap text-sm'>" + publishButton + "</td>");
+                        var deleteButton = createDeleteButton(item_data.id);
+                        row.append("<td class='px-6 py-4 whitespace-nowrap text-sm'>" + deleteButton + "</td>");
+                        var editButton = createEditButton(item_data.id);
+                        row.append("<td class='px-6 py-4 whitespace-nowrap text-sm'>" + editButton + "</td>");
+                        var testButton = createTestButton(item_data.id, item_data.name);
+                        row.append("<td class='px-6 py-4 whitespace-nowrap text-sm'>" + testButton + "</td>");
+
+                        // ✅ 关键：将完整数据保存到行元素上
+                        row.data('api-data', item_data);
+
+                        // 修改：直接添加到 tbody
+                        $("#results_tbody").append(row);
+                    });
+                }
+            },
+            error: function (xhr, status, error) {
+                console.log("请求失败", error);
+                alert("查询失败: " + (xhr.responseJSON?.message || error));
             }
-        },
-        error: function (xhr, status, error) {
-            console.log("请求失败", error);
-            alert("查询失败: " + (xhr.responseJSON?.message || error));
-        }
-    });
-}
+        });
+    }
 
 // 更新分页控件
 function updatePaginationControls(pagination) {
@@ -837,16 +945,51 @@ function createTestButton(apiId, apiName) {
 $(document).on('click', '.edit-btn', function() {
     var apiId = $(this).data('api-id');
 
-    // 查找当前行的数据并填充到编辑表单
+    // ✅ 从行元素保存的数据中获取（推荐方式）
     var row = $(this).closest('tr');
+    var apiData = row.data('api-data');
+
+    if (!apiData) {
+        alert('无法获取接口数据，请刷新页面后重试');
+        return;
+    }
+
     $('#edit_api_id').val(apiId);
-    $('#edit_api_name').val(row.children().eq(2).text()); // 接口名称
-    $('#edit_url').val(row.children().eq(3).text());      // 域名
-    $('#edit_api_path').val(row.children().eq(4).text()); // 接口路径
-    $('#edit_method').val(row.children().eq(5).text());   // 请求方式
-    $('#edit_headers').val(row.children().eq(6).text());  // 请求头
-    $('#edit_body').val(row.children().eq(7).text());     // 请求体
-    $('#edit_annotation').val(row.children().eq(8).text()); // 注释
+    $('#edit_api_name').val(apiData.name || '');
+    $('#edit_url').val(apiData.base_url || '');
+    $('#edit_api_path').val(apiData.api_path || '');
+    $('#edit_method').val(apiData.method || '');
+
+    // ✅ 格式化 headers 和 body（如果是对象则美化显示）
+    try {
+        if (apiData.headers && typeof apiData.headers === 'object') {
+            $('#edit_headers').val(JSON.stringify(apiData.headers, null, 2));
+        } else if (typeof apiData.headers === 'string') {
+            // 尝试解析字符串
+            var headersObj = JSON.parse(apiData.headers);
+            $('#edit_headers').val(JSON.stringify(headersObj, null, 2));
+        } else {
+            $('#edit_headers').val('');
+        }
+    } catch (e) {
+        $('#edit_headers').val(apiData.headers || '');
+    }
+
+    try {
+        if (apiData.body && typeof apiData.body === 'object') {
+            $('#edit_body').val(JSON.stringify(apiData.body, null, 2));
+        } else if (typeof apiData.body === 'string') {
+            // 尝试解析字符串
+            var bodyObj = JSON.parse(apiData.body);
+            $('#edit_body').val(JSON.stringify(bodyObj, null, 2));
+        } else {
+            $('#edit_body').val('');
+        }
+    } catch (e) {
+        $('#edit_body').val(apiData.body || '');
+    }
+
+    $('#edit_annotation').val(apiData.desc || '');
 
     // 显示编辑弹窗
     $('#editModal').show();

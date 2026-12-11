@@ -339,7 +339,6 @@
         function closeMessage() {
             document.getElementById('message_modal').classList.add('hidden');
         }
-
         // 功能1：更新用户等级
         async function updateUserLevel() {
             const uid = document.getElementById('user_level_uid').value;
@@ -355,7 +354,6 @@
             btn.innerHTML = '<i class="fas fa-spinner loading-spinner mr-2"></i>处理中...';
 
             try {
-                // TODO: 替换为实际的API接口
                 const response = await fetch('/feature_platform/api/update_user_level/', {
                     method: 'POST',
                     headers: {
@@ -371,7 +369,29 @@
 
                 if (result.status === 'success') {
                     addLog(`成功将用户 ${uid} 的等级修改为 LV${level}`, 'success');
-                    showMessage('操作成功', `用户 ${uid} 的等级已更新为 LV${level}`);
+
+                    // 构建详细信息
+                    const detailInfo = `
+                        <div class="mt-4 p-3 bg-gray-50 rounded-lg">
+                            <p class="text-sm font-semibold text-gray-700 mb-2">
+                                <i class="fas fa-database mr-1 text-blue-500"></i>数据库操作：
+                            </p>
+                            <code class="block text-xs bg-white p-2 rounded border border-gray-200 text-gray-800">
+                                ${result.message.match(/表名：.*?，/)?.[0]?.replace('表名：', '').replace('，', '') || ''}
+                            </code>
+                            <code class="block text-xs bg-white p-2 rounded border border-gray-200 text-green-700 mt-1">
+                                ${result.message.match(/命令行：.*?redis/)?.[0]?.replace('命令行：', '').replace('redis', '').trim() || ''}
+                            </code>
+                            <p class="text-sm font-semibold text-gray-700 mb-2 mt-3">
+                                <i class="fas fa-server mr-1 text-red-500"></i>Redis操作：
+                            </p>
+                            <code class="block text-xs bg-white p-2 rounded border border-gray-200 text-orange-700">
+                                ${result.message.match(/redis:.*$/m)?.[0]?.replace('redis:', '').trim() || ''}
+                            </code>
+                        </div>
+                    `;
+
+                    showMessage('操作成功', `用户 ${uid} 的等级已更新为 LV${level}` + detailInfo);
                     document.getElementById('user_level_uid').value = '';
                     document.getElementById('user_level_value').value = '';
                 } else {
@@ -403,7 +423,6 @@
             btn.innerHTML = '<i class="fas fa-spinner loading-spinner mr-2"></i>处理中...';
 
             try {
-                // TODO: 替换为实际的API接口
                 const response = await fetch('/feature_platform/api/update_user_points/', {
                     method: 'POST',
                     headers: {
@@ -420,7 +439,29 @@
                 if (result.status === 'success') {
                     const action = points > 0 ? '增加' : '减少';
                     addLog(`成功${action}用户 ${uid} 积分 ${Math.abs(points)} 点`, 'success');
-                    showMessage('操作成功', `用户 ${uid} 的积分已${action}${Math.abs(points)}点`);
+
+                    // 构建详细信息
+                    const detailInfo = `
+                        <div class="mt-4 p-3 bg-gray-50 rounded-lg">
+                            <p class="text-sm font-semibold text-gray-700 mb-2">
+                                <i class="fas fa-database mr-1 text-blue-500"></i>数据库操作：
+                            </p>
+                            <code class="block text-xs bg-white p-2 rounded border border-gray-200 text-gray-800">
+                                ${result.message.match(/表名：.*?，/)?.[0]?.replace('表名：', '').replace('，', '') || ''}
+                            </code>
+                            <code class="block text-xs bg-white p-2 rounded border border-gray-200 text-green-700 mt-1">
+                                ${result.message.match(/命令行：.*?redis/)?.[0]?.replace('命令行：', '').replace('redis', '').trim() || ''}
+                            </code>
+                            <p class="text-sm font-semibold text-gray-700 mb-2 mt-3">
+                                <i class="fas fa-server mr-1 text-red-500"></i>Redis操作：
+                            </p>
+                            <code class="block text-xs bg-white p-2 rounded border border-gray-200 text-orange-700">
+                                ${result.message.match(/redis:.*$/m)?.[0]?.replace('redis:', '').trim() || ''}
+                            </code>
+                        </div>
+                    `;
+
+                    showMessage('操作成功', `用户 ${uid} 的积分已${action}${Math.abs(points)}点` + detailInfo);
                     document.getElementById('points_uid').value = '';
                     document.getElementById('points_value').value = '';
                 } else {
@@ -453,7 +494,6 @@
             btn.innerHTML = '<i class="fas fa-spinner loading-spinner mr-2"></i>处理中...';
 
             try {
-                // TODO: 替换为实际的API接口
                 const response = await fetch('/feature_platform/api/update_user_status/', {
                     method: 'POST',
                     headers: {
@@ -471,7 +511,29 @@
                 if (result.status === 'success') {
                     const actionText = action === 'ban' ? '封禁' : '解封';
                     addLog(`成功${actionText}用户 ${uid}`, 'success');
-                    showMessage('操作成功', `用户 ${uid} 已${actionText}`);
+
+                    // 构建详细信息
+                    const detailInfo = `
+                        <div class="mt-4 p-3 bg-gray-50 rounded-lg">
+                            <p class="text-sm font-semibold text-gray-700 mb-2">
+                                <i class="fas fa-database mr-1 text-blue-500"></i>数据库操作：
+                            </p>
+                            <code class="block text-xs bg-white p-2 rounded border border-gray-200 text-gray-800">
+                                ${result.message.match(/表名：.*?，/)?.[0]?.replace('表名：', '').replace('，', '') || ''}
+                            </code>
+                            <code class="block text-xs bg-white p-2 rounded border border-gray-200 text-green-700 mt-1">
+                                ${result.message.match(/命令行：.*?redis/)?.[0]?.replace('命令行：', '').replace('redis', '').trim() || ''}
+                            </code>
+                            <p class="text-sm font-semibold text-gray-700 mb-2 mt-3">
+                                <i class="fas fa-server mr-1 text-red-500"></i>Redis操作：
+                            </p>
+                            <code class="block text-xs bg-white p-2 rounded border border-gray-200 text-orange-700">
+                                ${result.message.match(/redis:.*$/m)?.[0]?.replace('redis:', '').trim() || ''}
+                            </code>
+                        </div>
+                    `;
+
+                    showMessage('操作成功', `用户 ${uid} 已${actionText}` + detailInfo);
                     document.getElementById('ban_uid').value = '';
                     document.getElementById('ban_action').value = '';
                     document.getElementById('ban_reason').value = '';
@@ -511,7 +573,6 @@
             btn.innerHTML = '<i class="fas fa-spinner loading-spinner mr-2"></i>处理中...';
 
             try {
-                // TODO: 替换为实际的API接口
                 const response = await fetch('/feature_platform/api/batch_operation/', {
                     method: 'POST',
                     headers: {
@@ -527,7 +588,46 @@
 
                 if (result.status === 'success') {
                     addLog(`批量操作成功，共处理 ${uids.length} 个用户`, 'success');
-                    showMessage('操作成功', `成功处理 ${uids.length} 个用户`);
+
+                    // 按行分割消息
+                    const lines = result.message.split('\n').map(line => line.trim()).filter(line => line);
+
+                    let tableName = '';
+                    let sqlCommand = '';
+                    let redisCommand = '';
+
+                    lines.forEach(line => {
+                        if (line.startsWith('表名：')) {
+                            tableName = line.replace('表名：', '');
+                        } else if (line.startsWith('命令行：')) {
+                            sqlCommand = line.replace('命令行：', '');
+                        } else if (line.startsWith('redis:')) {
+                            redisCommand = line.replace('redis:', '').trim();
+                        }
+                    });
+
+                    // 构建详细信息
+                    const detailInfo = `
+                        <div class="mt-4 p-3 bg-gray-50 rounded-lg">
+                            <p class="text-sm font-semibold text-gray-700 mb-2">
+                                <i class="fas fa-database mr-1 text-blue-500"></i>数据库操作：
+                            </p>
+                            <code class="block text-xs bg-white p-2 rounded border border-gray-200 text-gray-800">
+                                ${tableName}
+                            </code>
+                            <code class="block text-xs bg-white p-2 rounded border border-gray-200 text-green-700 mt-1">
+                                ${sqlCommand}
+                            </code>
+                            <p class="text-sm font-semibold text-gray-700 mb-2 mt-3">
+                                <i class="fas fa-server mr-1 text-red-500"></i>Redis操作：
+                            </p>
+                            <code class="block text-xs bg-white p-2 rounded border border-gray-200 text-orange-700">
+                                ${redisCommand}
+                            </code>
+                        </div>
+                    `;
+
+                    showMessage('操作成功', `成功处理 ${uids.length} 个用户` + detailInfo);
                     document.getElementById('batch_uids').value = '';
                     document.getElementById('batch_action').value = '';
                 } else {

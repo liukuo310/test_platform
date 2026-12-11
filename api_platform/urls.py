@@ -30,5 +30,13 @@ urlpatterns = [
     path("run_task/", views.run_task, name="run_task"),
     path("run_test/", views.run_test, name="run_test"),
 
-    path("test/", views.test_case, name="test_case")  # 平台测试接口使用
+    # 平台测试接口使用
+    path("test/", views.test_get_body, name="login"),
+    path("test2/", views.test_case2, name="init"),
+    path("test3/", views.home_page, name="home_page"),
+    path("test4/", views.send_gift, name="send_gift"),
+    path("test5/", views.payment, name="payment"),
+    path("test6/", views.withdraw, name="withdraw"),
+    path("logout/", views.logout, name="logout"),
+    path("refresh_token/", views.refresh_token, name="refresh_token"),
 ]
