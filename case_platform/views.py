@@ -7,7 +7,7 @@ from django.http import JsonResponse
 from django.views.decorators.http import require_http_methods
 from case_platform.models import TestCase
 from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
-from case_platform.ai_service import generate_test_case_view
+from case_platform.ai_service import generate_test_case_view, get_model_choices
 
 
 logger = logging.getLogger(__name__)
@@ -18,7 +18,9 @@ def test_case_view(request):
 
 
 def ai_complete_view(request):
-    return render(request, 'case_platform/ai_complete.html')
+    return render(request, 'case_platform/ai_complete.html', {
+        'ai_models': get_model_choices(),
+    })
 
 
 def batch_import_view(request):
