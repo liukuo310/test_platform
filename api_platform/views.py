@@ -9,6 +9,7 @@ from django.db.models import Count, Q
 from api_platform.models import Api, Case, ApiUsing, Task
 from plat.models import User
 from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
 
 
@@ -50,16 +51,19 @@ def api_main_view(request):
     return render(request, "api_platform/api_main.html", context=data)
 
 
+@xframe_options_sameorigin
 def api_manage_view(request):
     """接口管理页面"""
     return render(request, "api_platform/api_manage.html")
 
 
+@xframe_options_sameorigin
 def case_manage_view(request):
     """用例管理页面"""
     return render(request, "api_platform/case_manage.html")
 
 
+@xframe_options_sameorigin
 def ci_di(request):
     """持续集成界面"""
     return render(request, "api_platform/ci_di.html")
