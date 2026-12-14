@@ -1,13 +1,268 @@
 import json
 import logging
 import requests
-import os
+import re
+import ipaddress
+import socket
+from urllib.parse import urlparse, urljoin
 from django.http import JsonResponse
 from case_platform.models import TestCase
 from plat.models import User
 
 
 logger = logging.getLogger(__name__)
+
+
+# 单个需求文档抓取后的最大正文字符数，避免 prompt 过长导致截断或超时
+MAX_DOC_CHARS_PER_URL = 6000
+# 一次生成最多允许提交的需求文档地址数量
+MAX_REQUIREMENT_URLS = 5
+# 一次生成最多允许提交的 PR 地址数量
+MAX_PR_URLS = 5
+# 单个 PR 最多读取的变更文件数与总 diff 字符数上限
+MAX_FILES_PER_PR = 30
+MAX_DIFF_CHARS_PER_PR = 12000
+
+
+def _reject_private_host(url):
+    """
+    SSRF 防护：解析域名后拒绝指向内网 / 本机 / 保留网段的地址
+
+    Returns:
+        str: 拒绝原因，允许访问时返回空字符串
+    """
+    try:
+        parsed = urlparse(url)
+    except Exception:
+        return "地址格式不正确"
+
+    if parsed.scheme not in ("http", "https"):
+        return "仅支持 http/https 地址"
+
+    host = parsed.hostname
+    if not host:
+        return "地址缺少域名"
+
+    try:
+        addr_infos = socket.getaddrinfo(host, None)
+    except Exception:
+        return ""  # 解析失败交给后续请求环节报错
+
+    for info in addr_infos:
+        try:
+            ip = ipaddress.ip_address(info[4][0])
+        except Exception:
+            continue
+        if not ip.is_global:
+            return "不允许访问内网或本机地址"
+
+    return ""
+
+
+def _safe_get(url, params=None, accept=None):
+    """
+    带 SSRF 校验的 GET 请求，重定向目标同样要通过校验
+    """
+    headers = {"User-Agent": "Mozilla/5.0 (compatible; TestCaseBot/1.0)"}
+    if accept:
+        headers["Accept"] = accept
+
+    current = url
+    for _ in range(3):
+        reason = _reject_private_host(current)
+        if reason:
+            raise ValueError(reason)
+        response = requests.get(
+            current,
+            params=params,
+            timeout=15,
+            headers=headers,
+            allow_redirects=False,
+        )
+        response.raise_for_status()
+        if response.is_redirect and response.headers.get("Location"):
+            current = urljoin(current, response.headers["Location"])
+            params = None
+            continue
+        return response
+    raise ValueError("重定向次数过多")
+
+
+def _request_doc(url):
+    """抓取文档页面文本"""
+    return _safe_get(url).text
+
+
+def fetch_requirement_docs(urls):
+    """
+    抓取需求文档地址的正文文本
+
+    Args:
+        urls (list): 需求文档地址列表
+
+    Returns:
+        tuple: (拼接后的文档文本, 抓取失败的地址说明列表)
+    """
+    doc_parts = []
+    failed = []
+
+    for index, url in enumerate(urls, start=1):
+        url = (url or "").strip()
+        if not url:
+            continue
+        if not url.startswith(("http://", "https://")):
+            failed.append(f"第 {index} 个地址需以 http(s):// 开头")
+            continue
+
+        try:
+            content = _html_to_text(_request_doc(url))
+            if not content:
+                failed.append(f"第 {index} 个地址未解析到正文内容")
+                continue
+            if len(content) > MAX_DOC_CHARS_PER_URL:
+                content = content[:MAX_DOC_CHARS_PER_URL] + "\n[内容过长，已截断]"
+            doc_parts.append(f"=== 需求文档 {index}：{url} ===\n{content}")
+            logger.info(f"需求文档抓取成功: {url}，正文 {len(content)} 字符")
+        except Exception as e:
+            logger.warning(f"需求文档抓取失败: {url}, 原因: {str(e)}")
+            failed.append(f"第 {index} 个地址抓取失败: {str(e)}")
+
+    return "\n\n".join(doc_parts), failed
+
+
+def parse_pr_url(url):
+    """
+    解析 PR 地址，支持 GitHub 与 Gitee
+
+    Args:
+        url (str): 例如 https://github.com/owner/repo/pull/123
+
+    Returns:
+        dict: {host, owner, repo, number}，解析失败返回 None
+    """
+    try:
+        parsed = urlparse(url)
+    except Exception:
+        return None
+
+    host = (parsed.hostname or "").lower().replace("www.", "")
+    if host not in ("github.com", "gitee.com"):
+        return None
+
+    segs = [s for s in parsed.path.split("/") if s]
+    number = ""
+    for i, seg in enumerate(segs):
+        if seg in ("pull", "pulls") and i + 1 < len(segs):
+            number = segs[i + 1]
+            break
+
+    if len(segs) < 4 or not number.isdigit():
+        return None
+
+    return {"host": host, "owner": segs[0], "repo": segs[1], "number": number}
+
+
+def _format_pr_files(files):
+    """把 PR 变更文件列表拼成带 diff 的文本"""
+    parts = []
+    total_chars = 0
+
+    for item in files[:MAX_FILES_PER_PR]:
+        filename = item.get("filename") or item.get("new_path") or item.get("path") or "未知文件"
+        patch = item.get("patch") or ""
+        status = item.get("status") or ""
+        if not patch:
+            header = f"--- {filename}（{status or '变更'}，无 diff 内容）"
+            parts.append(header)
+            continue
+
+        block = f"--- {filename}（{status or '变更'}）\n{patch}"
+        if total_chars + len(block) > MAX_DIFF_CHARS_PER_PR:
+            remain = MAX_DIFF_CHARS_PER_PR - total_chars
+            if remain > 500:
+                parts.append(block[:remain] + "\n[该文件内容过长，已截断]")
+            parts.append(f"[后续文件因内容过长已省略，共 {len(files)} 个变更文件]")
+            break
+        total_chars += len(block)
+        parts.append(block)
+
+    if len(files) > MAX_FILES_PER_PR:
+        parts.append(f"[仅读取前 {MAX_FILES_PER_PR} 个变更文件，共 {len(files)} 个]")
+
+    return "\n\n".join(parts)
+
+
+def fetch_pr_diffs(pr_urls):
+    """
+    读取 PR 的变更代码
+
+    Args:
+        pr_urls (list): PR 地址列表
+
+    Returns:
+        tuple: (拼接后的 PR 代码文本, 读取失败的地址说明列表)
+    """
+    pr_parts = []
+    failed = []
+
+    for index, url in enumerate(pr_urls, start=1):
+        url = (url or "").strip()
+        if not url:
+            continue
+
+        info = parse_pr_url(url)
+        if not info:
+            failed.append(f"第 {index} 个 PR 地址无法识别，仅支持 GitHub / Gitee 的 PR 链接")
+            continue
+
+        try:
+            base = (f"https://api.github.com/repos/{info['owner']}/{info['repo']}"
+                    if info["host"] == "github.com" else
+                    f"https://gitee.com/api/v5/repos/{info['owner']}/{info['repo']}")
+
+            detail = _safe_get(f"{base}/pulls/{info['number']}", accept="application/json").json()
+            files = _safe_get(f"{base}/pulls/{info['number']}/files",
+                              params={"per_page": 100},
+                              accept="application/json").json()
+
+            if not isinstance(files, list):
+                failed.append(f"第 {index} 个 PR 未读取到变更文件")
+                continue
+
+            title = detail.get("title") or ""
+            body = (detail.get("body") or "")[:1000]
+            diff_text = _format_pr_files(files)
+            if not diff_text.strip():
+                failed.append(f"第 {index} 个 PR 没有可读取的代码变更")
+                continue
+
+            pr_parts.append(
+                f"=== PR {index}：{url}\n标题：{title}\n说明：{body}\n变更代码：\n{diff_text}"
+            )
+            logger.info(f"PR 读取成功: {url}，变更文件 {len(files)} 个")
+        except requests.exceptions.HTTPError as e:
+            code = getattr(e.response, "status_code", "")
+            hint = "（私有仓库或需要访问令牌）" if code in (401, 403, 404) else ""
+            logger.warning(f"PR 读取失败: {url}, HTTP {code}")
+            failed.append(f"第 {index} 个 PR 读取失败: HTTP {code}{hint}")
+        except Exception as e:
+            logger.warning(f"PR 读取失败: {url}, 原因: {str(e)}")
+            failed.append(f"第 {index} 个 PR 读取失败: {str(e)}")
+
+    return "\n\n".join(pr_parts), failed
+
+
+def _html_to_text(html):
+    """把 HTML 粗略转为纯文本，去掉脚本、样式与标签"""
+    if not html:
+        return ""
+    text = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", html, flags=re.S | re.I)
+    text = re.sub(r"<[^>]+>", " ", text)
+    text = (text.replace("&nbsp;", " ").replace("&amp;", "&")
+                .replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", '"'))
+    text = re.sub(r"[ \t]+", " ", text)
+    text = re.sub(r"\n\s*\n\s*", "\n", text)
+    return text.strip()
 
 
 # ============================================================
@@ -124,14 +379,14 @@ class AITestCaseGenerator:
         self.model = config["model"]
         self.api_url = config["api_url"]
 
-    def generate_test_case_from_requirement(self, requirement_text, user_name, code_url=""):
+    def generate_test_case_from_requirement(self, requirement_text, user_name, pr_text=""):
         """
         根据需求文档或需求文字自动生成测试用例（仅生成数据，不入库）
 
         Args:
             requirement_text (str): 需求文档内容或需求描述文字
             user_name (str): 创建人姓名
-            code_url (str): 代码地址、代码片段或本地文件路径（可选）
+            pr_text (str): 由 PR 地址读取到的变更代码文本（可选）
 
         Returns:
             dict: 生成的测试用例数据结构（未保存到数据库）
@@ -143,17 +398,16 @@ class AITestCaseGenerator:
             你是一个专业的测试工程师，请根据以下需求描述生成详细的测试用例。
 
             需求描述：
-            {requirement_text}
+            {requirement_text or "（未填写文字需求，请依据下方需求文档内容或 PR 变更代码进行分析）"}
             """
 
-            if code_url:
-                code_content = self._read_code_content(code_url)
+            if pr_text:
                 prompt += f"""
 
-            参考代码：
-            {code_content}
+            参考代码（来自 PR 变更）：
+            {pr_text}
 
-            请结合上述代码逻辑，生成能够覆盖所有代码分支的测试用例，包括：
+            请结合上述代码变更，生成能够覆盖所有代码分支的测试用例，包括：
             1. 正常路径测试（主流程）
             2. 异常路径测试（错误处理、边界条件）
             3. 边界值测试（临界值、空值、特殊字符等）
@@ -229,7 +483,7 @@ class AITestCaseGenerator:
                 }
                 generated_cases.append(test_case_data)
 
-            coverage_info = f"（基于代码分析，目标覆盖率 100%）" if code_url else ""
+            coverage_info = f"（基于 PR 变更代码分析，目标覆盖率 100%）" if pr_text else ""
             logger.info(f"成功生成 {len(generated_cases)} 个测试用例{coverage_info}")
 
             return {
@@ -244,283 +498,6 @@ class AITestCaseGenerator:
                 "success": False,
                 "message": f"生成失败: {str(e)}"
             }
-
-    def _read_code_content(self, code_path):
-        """
-        读取代码文件或目录的内容（支持本地路径和网络 Git URL）
-
-        Args:
-            code_path (str): 文件路径、目录路径或 Git URL
-
-        Returns:
-            str: 代码内容
-        """
-        try:
-            if not code_path:
-                return ""
-
-            if self._is_git_url(code_path):
-                return self._fetch_code_from_git(code_path)
-
-            if not os.path.exists(code_path):
-                return f"[警告] 路径不存在: {code_path}"
-
-            if os.path.isfile(code_path):
-                with open(code_path, 'r', encoding='utf-8') as f:
-                    return f.read()
-            elif os.path.isdir(code_path):
-                code_content = []
-                for root, dirs, files in os.walk(code_path):
-                    for file in files:
-                        if file.endswith(('.py', '.js', '.java', '.go', '.ts')):
-                            file_path = os.path.join(root, file)
-                            try:
-                                with open(file_path, 'r', encoding='utf-8') as f:
-                                    code_content.append(f"=== {file_path} ===\n{f.read()}\n")
-                            except Exception as e:
-                                code_content.append(f"[无法读取 {file_path}: {str(e)}]\n")
-                return "\n".join(code_content) if code_content else "[目录为空或无可读文件]"
-            else:
-                return f"[无效路径]: {code_path}"
-        except Exception as e:
-            logger.error(f"读取代码内容失败: {str(e)}")
-            return f"[读取失败]: {str(e)}"
-
-    def _is_git_url(self, url):
-        """
-        判断是否为 Git URL
-
-        Args:
-            url (str): URL 字符串
-
-        Returns:
-            bool: 是否为 Git URL
-        """
-        return url.startswith(('http://', 'https://', 'git@')) and (
-                    'github.com' in url or 'gitlab' in url or 'gitee' in url)
-
-    def _fetch_code_from_git(self, git_url):
-        """
-        从 Git 仓库获取代码内容
-
-        Args:
-            git_url (str): Git 仓库 URL
-
-        Returns:
-            str: 代码内容
-        """
-        try:
-            if git_url.startswith('git@'):
-                git_url = git_url.replace('git@', 'https://').replace(':', '/')
-
-            if 'github.com' in git_url:
-                return self._fetch_from_github(git_url)
-            elif 'gitee.com' in git_url:
-                return self._fetch_from_gitee(git_url)
-            else:
-                return f"[暂不支持的 Git 平台]: {git_url}"
-        except Exception as e:
-            logger.error(f"从 Git 获取代码失败: {str(e)}")
-            return f"[Git 获取失败]: {str(e)}"
-
-    def _fetch_from_github(self, git_url):
-        """
-        从 GitHub 获取代码
-
-        Args:
-            git_url (str): GitHub 仓库 URL
-
-        Returns:
-            str: 代码内容
-        """
-        try:
-            repo_info = self._parse_github_url(git_url)
-            if not repo_info:
-                return f"[无法解析 GitHub URL]: {git_url}"
-
-            owner, repo, branch, path = repo_info
-
-            api_url = f"https://api.github.com/repos/{owner}/{repo}/contents/{path}"
-            if branch:
-                api_url += f"?ref={branch}"
-
-            headers = {
-                "Accept": "application/vnd.github.v3+json"
-            }
-
-            response = requests.get(api_url, headers=headers, timeout=10)
-            response.raise_for_status()
-
-            data = response.json()
-
-            if isinstance(data, list):
-                content_parts = []
-                for item in data:
-                    if item['type'] == 'file' and item['name'].endswith(('.py', '.js', '.java', '.go', '.ts')):
-                        file_content = self._decode_github_file(item['download_url'])
-                        content_parts.append(f"=== {item['path']} ===\n{file_content}\n")
-                return "\n".join(content_parts) if content_parts else "[目录下无可读文件]"
-            elif isinstance(data, dict):
-                if data['type'] == 'file':
-                    return self._decode_github_file(data['download_url'])
-                else:
-                    return f"[不支持的文件类型]: {data['type']}"
-            else:
-                return "[未知的响应格式]"
-        except Exception as e:
-            logger.error(f"从 GitHub 获取代码失败: {str(e)}")
-            return f"[GitHub 获取失败]: {str(e)}"
-
-    def _parse_github_url(self, url):
-        """
-        解析 GitHub URL
-
-        Args:
-            url (str): GitHub URL
-
-        Returns:
-            tuple: (owner, repo, branch, path) 或 None
-        """
-        try:
-            url = url.rstrip('/')
-            if 'github.com' not in url:
-                return None
-
-            parts = url.split('github.com/')[1].split('/')
-            if len(parts) < 2:
-                return None
-
-            owner = parts[0]
-            repo = parts[1]
-
-            branch = ''
-            path = ''
-
-            if len(parts) > 4 and parts[2] == 'tree':
-                branch = parts[3]
-                path = '/'.join(parts[4:])
-            elif len(parts) > 2:
-                path = '/'.join(parts[2:])
-
-            return owner, repo, branch, path
-        except Exception as e:
-            logger.error(f"解析 GitHub URL 失败: {str(e)}")
-            return None
-
-    def _decode_github_file(self, download_url):
-        """
-        下载并解码 GitHub 文件内容
-
-        Args:
-            download_url (str): 文件下载地址
-
-        Returns:
-            str: 文件内容
-        """
-        try:
-            response = requests.get(download_url, timeout=10)
-            response.raise_for_status()
-            return response.text
-        except Exception as e:
-            return f"[下载失败]: {str(e)}"
-
-    def _fetch_from_gitee(self, git_url):
-        """
-        从 Gitee 获取代码
-
-        Args:
-            git_url (str): Gitee 仓库 URL
-
-        Returns:
-            str: 代码内容
-        """
-        try:
-            repo_info = self._parse_gitee_url(git_url)
-            if not repo_info:
-                return f"[无法解析 Gitee URL]: {git_url}"
-
-            owner, repo, branch, path = repo_info
-
-            api_url = f"https://gitee.com/api/v5/repos/{owner}/{repo}/contents/{path}"
-            params = {}
-            if branch:
-                params['ref'] = branch
-
-            response = requests.get(api_url, params=params, timeout=10)
-            response.raise_for_status()
-
-            data = response.json()
-
-            if isinstance(data, list):
-                content_parts = []
-                for item in data:
-                    if item['type'] == 'file' and item['name'].endswith(('.py', '.js', '.java', '.go', '.ts')):
-                        file_content = self._decode_gitee_file(item['download_url'])
-                        content_parts.append(f"=== {item['path']} ===\n{file_content}\n")
-                return "\n".join(content_parts) if content_parts else "[目录下无可读文件]"
-            elif isinstance(data, dict):
-                if data['type'] == 'file':
-                    return self._decode_gitee_file(data['download_url'])
-                else:
-                    return f"[不支持的文件类型]: {data['type']}"
-            else:
-                return "[未知的响应格式]"
-        except Exception as e:
-            logger.error(f"从 Gitee 获取代码失败: {str(e)}")
-            return f"[Gitee 获取失败]: {str(e)}"
-
-    def _parse_gitee_url(self, url):
-        """
-        解析 Gitee URL
-
-        Args:
-            url (str): Gitee URL
-
-        Returns:
-            tuple: (owner, repo, branch, path) 或 None
-        """
-        try:
-            url = url.rstrip('/')
-            if 'gitee.com' not in url:
-                return None
-
-            parts = url.split('gitee.com/')[1].split('/')
-            if len(parts) < 2:
-                return None
-
-            owner = parts[0]
-            repo = parts[1]
-
-            branch = ''
-            path = ''
-
-            if len(parts) > 4 and parts[2] == 'blob':
-                branch = parts[3]
-                path = '/'.join(parts[4:])
-            elif len(parts) > 2:
-                path = '/'.join(parts[2:])
-
-            return owner, repo, branch, path
-        except Exception as e:
-            logger.error(f"解析 Gitee URL 失败: {str(e)}")
-            return None
-
-    def _decode_gitee_file(self, download_url):
-        """
-        下载并解码 Gitee 文件内容
-
-        Args:
-            download_url (str): 文件下载地址
-
-        Returns:
-            str: 文件内容
-        """
-        try:
-            response = requests.get(download_url, timeout=10)
-            response.raise_for_status()
-            return response.text
-        except Exception as e:
-            return f"[下载失败]: {str(e)}"
 
     def _call_ai_api(self, messages):
         """
@@ -620,7 +597,9 @@ def generate_test_case_view(request):
     请求体:
     {
         "requirement_text": "需求描述文字...",
-        "model_id": "下拉列表选择的模型标识，可选，默认 qwen-plus"
+        "model_id": "下拉列表选择的模型标识，可选，默认 qwen-plus",
+        "requirement_urls": ["需求文档地址，可选，最多 5 个"],
+        "pr_urls": ["PR 地址，可选，最多 5 个"]
     }
     """
     if request.method != 'POST':
@@ -631,13 +610,64 @@ def generate_test_case_view(request):
 
     try:
         data = json.loads(request.body)
-        requirement_text = data.get('requirement_text')
-        if not requirement_text:
+        requirement_text = (data.get('requirement_text') or '').strip()
+
+        def _as_url_list(value):
+            if isinstance(value, str):
+                value = [value]
+            return [u.strip() for u in (value or []) if isinstance(u, str) and u.strip()]
+
+        requirement_urls = _as_url_list(data.get('requirement_urls'))
+        pr_urls = _as_url_list(data.get('pr_urls'))
+
+        # 需求描述非必填，需求描述、需求文档地址、PR 地址三者至少有一项
+        if not requirement_text and not requirement_urls and not pr_urls:
             return JsonResponse({
                 'status': 'failed',
-                'message': '缺少需求描述'
+                'message': '请至少提供需求描述、需求文档地址或 PR 地址中的一项'
             }, status=400)
-        code_url = data.get('code_url', '')
+
+        if len(requirement_urls) > MAX_REQUIREMENT_URLS:
+            return JsonResponse({
+                'status': 'failed',
+                'message': f'最多支持 {MAX_REQUIREMENT_URLS} 个需求文档地址'
+            }, status=400)
+
+        if len(pr_urls) > MAX_PR_URLS:
+            return JsonResponse({
+                'status': 'failed',
+                'message': f'最多支持 {MAX_PR_URLS} 个 PR 地址'
+            }, status=400)
+
+        # 抓取需求文档正文，合并进需求描述一起交给模型
+        doc_text = ''
+        doc_failed = []
+        if requirement_urls:
+            doc_text, doc_failed = fetch_requirement_docs(requirement_urls)
+            if doc_text:
+                requirement_text = f"{requirement_text}\n\n【以下为需求文档内容】\n{doc_text}"
+            if doc_text and not doc_failed:
+                logger.info(f"成功读取 {len(requirement_urls) - len(doc_failed)} 个需求文档")
+            elif not doc_text:
+                return JsonResponse({
+                    'status': 'failed',
+                    'message': '需求文档均抓取失败：' + '；'.join(doc_failed)
+                }, status=400)
+
+        # 读取 PR 变更代码，作为参考代码交给模型
+        pr_text = ''
+        pr_failed = []
+        if pr_urls:
+            pr_text, pr_failed = (
+                fetch_pr_diffs(pr_urls))
+            if pr_text and not pr_failed:
+                logger.info(f"成功读取 {len(pr_urls)} 个 PR 的变更代码")
+            elif not pr_text:
+                return JsonResponse({
+                    'status': 'failed',
+                    'message': 'PR 均读取失败：' + '；'.join(pr_failed)
+                }, status=400)
+
 
         # if len(requirement_text) < 10:
         #     return JsonResponse({
@@ -671,13 +701,17 @@ def generate_test_case_view(request):
 
         generator = AITestCaseGenerator(model_id=model_id)
         # result = {'success': True, 'message': '成功生成 5 个测试用例，请确认后创建', 'data': [{'name': '正常登录：输入正确的账号和密码', 'hoster_name': 'liukuo', 'case_models': [], 'case_tag': '登录功能', 'annotation': '验证使用合法且已注册的账号密码可成功登录', 'case_setup': '用户已在系统中注册，账号状态为启用；登录页面已 加载完成', 'case_teardown': '退出登录，清理浏览器会话（如适用）', 'case_steps': [{'step_number': 1, 'step_description': '在账号输入框中输入已注册的合法用户名（如：testuser）', 'expected_result': '账号输入框显示输入内容，无校验提示'}, {'step_number': 2, 'step_description': '在密码输入框中输入对应正确密码（如：Passw0rd!）', 'expected_result': '密码输入框显示掩码字符（•），无校验提示'}, {'step_number': 3, 'step_description': '点击【登录】按钮', 'expected_result': '跳转至首页/用户仪表盘，页面顶部显示欢迎信息及用户头像'}], 'case_asserts': '', 'exec_status': {'status': '待执行'}, 'last_update_person': 'liukuo'}, {'name': '异常场景：账号为空，密码非空', 'hoster_name': 'liukuo', 'case_models': [], 'case_tag': '登录功能', 'annotation': '验证账号为空时提交登录请求的前端校验行为', 'case_setup': '登录页面已加载完成；账号与密码输入框初始为空', 'case_teardown': '清空输入框，保持页面状态干净', 'case_steps': [{'step_number': 1, 'step_description': '清空账号输入框（确保为空字符串）', 'expected_result': '账号输入框为空'}, {'step_number': 2, 'step_description': '在密码输入框中输入任意有效密码（如：123456）', 'expected_result': '密码输入框显示掩码字符'}, {'step_number': 3, 'step_description': '点击【登录】按钮', 'expected_result': '不发起网络请求；账号输入框获得焦点；显示红色提示文本‘请输入账号’'}], 'case_asserts': '', 'exec_status': {'status': '待执行'}, 'last_update_person': 'liukuo'}, {'name': '边界场景：密码长度为最小允许值（如6位）', 'hoster_name': 'liukuo', 'case_models': [], 'case_tag': '登录功能', 'annotation': '验证密码满足最小长度限制（假设系统要求密码≥6位）时能否通过前端校验并提交', 'case_setup': '登录页面已加载；系统配置密码最小长度为6', 'case_teardown': '清空输入框', 'case_steps': [{'step_number': 1, 'step_description': '在账号输入框中输入合法账号（如：validuser）', 'expected_result': '账号输入框显示输入内容'}, {'step_number': 2, 'step_description': '在密码输入框中输入恰好6位字符（如：Abc123）', 'expected_result': '密码输入框接受输入，无实时错误提示'}, {'step_number': 3, 'step_description': '点击【登录】按钮', 'expected_result': '发起登录请求（若后端校验通过则登录成功；否则返回通用错误）'}], 'case_asserts': '', 'exec_status': {'status': '待执行'}, 'last_update_person': 'liukuo'}, {'name': '异常场景：账号格式非法（含空格开头/结尾）', 'hoster_name': 'liukuo', 'case_models': [], 'case_tag': '登录功能', 'annotation': '验证账号前后存在空白字符时的处理逻辑（应自动trim或明确提示）', 'case_setup': '登录页面已加载', 'case_teardown': '清空输入框', 'case_steps': [{'step_number': 1, 'step_description': '在账号输入框中输入‘  testuser  ’（首尾各两个空格）', 'expected_result': '输入框显示含空格的原始字符串'}, {'step_number': 2, 'step_description': '在密码输入框中输入正确密码', 'expected_result': '密码输入框显示掩码字符'}, {'step_number': 3, 'step_description': '点击【登录】按钮', 'expected_result': '前端自动去除首尾空格后提交；或显示提示‘账号不能包含首尾空格’'}], 'case_asserts': '', 'exec_status': {'status': '待执行'}, 'last_update_person': 'liukuo'}, {'name': '安全场景：密码输入框是否启用密码掩码', 'hoster_name': 'liukuo', 'case_models': [], 'case_tag': '安全合规', 'annotation': '验证密码输入框type属性为password，防止明文泄露', 'case_setup': '登录页面已加载完成', 'case_teardown': '无', 'case_steps': [{'step_number': 1, 'step_description': '检查密码输入框的HTML属性', 'expected_result': "input元素的type属性值为'password'"}], 'case_asserts': '', 'exec_status': {'status': '待执行'}, 'last_update_person': 'liukuo'}]}
-        result = generator.generate_test_case_from_requirement(requirement_text, user_name, code_url)
+        result = generator.generate_test_case_from_requirement(requirement_text, user_name, pr_text)
         print("结果")
         print(result)
         if result['success']:
+            message = result['message']
+            unread = doc_failed + pr_failed
+            if unread:
+                message += f"；其中 {len(unread)} 个地址未能读取：" + '；'.join(unread)
             return JsonResponse({
                 'status': 'success',
-                'message': result['message'],
+                'message': message,
                 'data': result['data']
             }, status=201)
         else:

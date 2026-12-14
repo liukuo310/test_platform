@@ -109,9 +109,22 @@
 
             <div class="mb-6">
                 <label for="requirement_input" class="block text-sm font-medium text-gray-700 mb-2">
-                    <span class="text-red-500">*</span> 请输入需求文档或需求描述
+                    请输入需求文档或需求描述
                 </label>
                 <textarea id="requirement_input" rows="8" class="w-full px-4 py-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-base" placeholder="例如：&#10;用户登录功能需求：&#10;1. 用户可以通过手机号和密码登录&#10;2. 支持验证码登录方式&#10;3. 密码错误超过5次锁定账号30分钟&#10;4. 登录成功后跳转到首页&#10;5. 支持记住登录状态7天"></textarea>
+            </div>
+
+            <div class="mb-6">
+                <label class="block text-sm font-medium text-gray-700 mb-2">
+                    <i class="fas fa-link text-purple-600 mr-1"></i>需求文档地址（可选，可添加多个）
+                </label>
+                <div id="requirement_url_list" class="space-y-3"></div>
+                <button type="button" id="add_url_btn" class="mt-3 px-4 py-2 bg-white border border-purple-300 hover:bg-purple-50 text-purple-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all duration-200 flex items-center gap-2 text-sm">
+                    <i class="fas fa-plus"></i> 添加地址
+                </button>
+                <p class="text-xs text-gray-500 mt-2">
+                    <i class="fas fa-info-circle mr-1"></i>填写需求文档链接后，系统会抓取页面内容并合并到需求描述中一起分析（最多 5 个，需为公网可访问地址）
+                </p>
             </div>
 
             <div class="mb-6">
@@ -129,12 +142,15 @@
             </div>
 
             <div class="mb-6">
-                <label for="code_url_input" class="block text-sm font-medium text-gray-700 mb-2">
-                    <i class="fas fa-code text-blue-600 mr-1"></i>代码地址或代码片段（可选）
+                <label class="block text-sm font-medium text-gray-700 mb-2">
+                    <i class="fas fa-code-branch text-blue-600 mr-1"></i>PR 地址（可选，可添加多个）
                 </label>
-                <textarea id="code_url_input" rows="4" class="w-full px-4 py-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-base font-mono text-sm" placeholder="例如：&#10;Git 仓库地址：https://github.com/user/repo.git&#10;或&#10;直接粘贴代码片段：&#10;def login(username, password):&#10;    if not username or not password:&#10;        return {'error': '账号密码不能为空'}&#10;    ..."></textarea>
+                <div id="pr_url_list" class="space-y-3"></div>
+                <button type="button" id="add_pr_btn" class="mt-3 px-4 py-2 bg-white border border-blue-300 hover:bg-blue-50 text-blue-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all duration-200 flex items-center gap-2 text-sm">
+                    <i class="fas fa-plus"></i> 添加 PR 地址
+                </button>
                 <p class="text-xs text-gray-500 mt-2">
-                    <i class="fas fa-info-circle mr-1"></i>提供代码后，AI 将分析代码逻辑，生成覆盖率更高的测试用例
+                    <i class="fas fa-info-circle mr-1"></i>支持 GitHub 与 Gitee 的 PR 地址（需为公开仓库），系统会读取该 PR 的变更代码并生成覆盖各分支的用例（最多 5 个）
                 </p>
             </div>
 
@@ -278,16 +294,84 @@
     <script>
         let generatedCases = [];
 
+        // ===== 地址输入组：需求文档地址与 PR 地址共用同一套增删逻辑 =====
+        function createUrlGroup(listId, inputClass, placeholder) {
+            const list = document.getElementById(listId);
+
+            function refreshRemoveState() {
+                const inputs = list.querySelectorAll('.' + inputClass);
+                inputs.forEach(function(input) {
+                    const btn = input.closest('div').querySelector('.remove-url-btn');
+                    btn.disabled = inputs.length <= 1;
+                    btn.classList.toggle('opacity-40', btn.disabled);
+                    btn.classList.toggle('cursor-not-allowed', btn.disabled);
+                });
+            }
+
+            function addRow(value) {
+                const row = document.createElement('div');
+                row.className = 'flex items-center gap-3';
+                row.innerHTML = `
+                    <input type="url" class="${inputClass} flex-1 px-4 py-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-base" placeholder="${placeholder}">
+                    <button type="button" class="remove-url-btn px-3 py-3 bg-gray-100 hover:bg-red-100 text-gray-500 hover:text-red-600 rounded-lg focus:outline-none transition-all duration-200" title="删除该地址">
+                        <i class="fas fa-trash-alt"></i>
+                    </button>
+                `;
+                row.querySelector('.' + inputClass).value = value || '';
+                row.querySelector('.remove-url-btn').addEventListener('click', function() {
+                    row.remove();
+                    refreshRemoveState();
+                });
+                list.appendChild(row);
+                return row;
+            }
+
+            function collect() {
+                const urls = [];
+                list.querySelectorAll('.' + inputClass).forEach(function(input) {
+                    const val = input.value.trim();
+                    if (val && urls.indexOf(val) === -1) {
+                        urls.push(val);
+                    }
+                });
+                return urls;
+            }
+
+            // 默认给一行
+            addRow();
+            refreshRemoveState();
+
+            return { addRow: addRow, collect: collect, refresh: refreshRemoveState };
+        }
+
+        const requirementUrlGroup = createUrlGroup('requirement_url_list', 'requirement-url-input', 'https://example.com/需求文档');
+        const prUrlGroup = createUrlGroup('pr_url_list', 'pr-url-input', 'https://github.com/组织/仓库/pull/123');
+
+        document.getElementById('add_url_btn').addEventListener('click', function() {
+            const row = requirementUrlGroup.addRow();
+            requirementUrlGroup.refresh();
+            row.querySelector('.requirement-url-input').focus();
+        });
+
+        document.getElementById('add_pr_btn').addEventListener('click', function() {
+            const row = prUrlGroup.addRow();
+            prUrlGroup.refresh();
+            row.querySelector('.pr-url-input').focus();
+        });
+
         // 智能生成用例
         document.getElementById('generate_btn').addEventListener('click', async function() {
             const requirementText = document.getElementById('requirement_input').value.trim();
+            const requirementUrls = requirementUrlGroup.collect();
+            const prUrls = prUrlGroup.collect();
 
-            if (!requirementText) {
-                showError('请输入需求描述');
+            // 需求描述非必填，但需求描述、文档地址、PR 地址至少要有一项
+            if (!requirementText && !requirementUrls.length && !prUrls.length) {
+                showError('请至少填写需求描述、需求文档地址或 PR 地址中的一项');
                 return;
             }
 
-            if (requirementText.length < 10) {
+            if (requirementText && requirementText.length < 10 && !requirementUrls.length && !prUrls.length) {
                 showError('需求描述过于简短，请提供更详细的信息');
                 return;
             }
@@ -305,9 +389,12 @@
                     model_id: modelId
                 };
 
-                const codeUrl = document.getElementById('code_url_input').value.trim();
-                if (codeUrl) {
-                    requestBody.code_url = codeUrl;
+                if (requirementUrls.length) {
+                    requestBody.requirement_urls = requirementUrls;
+                }
+
+                if (prUrls.length) {
+                    requestBody.pr_urls = prUrls;
                 }
 
                 const response = await fetch('/test_case/generate_test_case/', {
