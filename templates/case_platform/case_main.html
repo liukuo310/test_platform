@@ -238,18 +238,26 @@
                 <h2 class="text-lg font-semibold text-gray-800">查询条件</h2>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+                <div>
+                    <label for="query_id" class="block text-sm font-medium text-gray-700 mb-1">用例ID</label>
+                    <input type="number" id="query_id" min="1" placeholder="输入用例ID" class="search-input w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                </div>
                 <div>
                     <label for="query_name" class="block text-sm font-medium text-gray-700 mb-1">用例名称</label>
                     <input type="text" id="query_name" placeholder="输入用例名称" class="search-input w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
                 </div>
                 <div>
                     <label for="query_hoster" class="block text-sm font-medium text-gray-700 mb-1">作者</label>
-                    <input type="text" id="query_hoster" placeholder="输入作者名称" class="search-input w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                    <select id="query_hoster" class="search-input w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                        <option value="">全部</option>
+                    </select>
                 </div>
                 <div>
                     <label for="query_tag" class="block text-sm font-medium text-gray-700 mb-1">标签</label>
-                    <input type="text" id="query_tag" placeholder="输入标签" class="search-input w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                    <select id="query_tag" class="search-input w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                        <option value="">全部</option>
+                    </select>
                 </div>
                 <div>
                     <label for="query_status" class="block text-sm font-medium text-gray-700 mb-1">执行状态</label>
@@ -268,6 +276,9 @@
                 </button>
                 <button id="query_case_btn" class="bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white py-2 px-6 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-opacity-50 action-btn shadow-md">
                     <i class="fas fa-search mr-1"></i> 查询
+                </button>
+                <button id="export_case_btn" class="bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 text-white py-2 px-6 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-opacity-50 action-btn shadow-md ml-2">
+                    <i class="fas fa-file-excel mr-1"></i> 导出
                 </button>
             </div>
         </div>
@@ -673,8 +684,28 @@ $(document).ready(function () {
         performQuery();
     });
 
+    // 导出按钮点击事件：导出当前查询结果为Excel表格，无结果时弹提示
+    $("#export_case_btn").click(function () {
+        if (!totalCount || totalCount === 0) {
+            alert("当前没有查询结果，无法导出");
+            return;
+        }
+        var params = {
+            query_case_id: $("#query_id").val().trim(),
+            name: $("#query_name").val(),
+            hoster_name: $("#query_hoster").val(),
+            tag: $("#query_tag").val(),
+            status: $("#query_status").val()
+        };
+        var query = Object.keys(params).map(function (k) {
+            return k + "=" + encodeURIComponent(params[k] || "");
+        }).join("&");
+        window.location.href = baseUrl + "export?" + query;
+    });
+
     // 重置查询条件
     $("#reset_query_btn").click(function () {
+        $("#query_id").val("");
         $("#query_name").val("");
         $("#query_hoster").val("");
         $("#query_tag").val("");
@@ -931,7 +962,37 @@ $(document).ready(function () {
             $(event.target).css("display", "none");
         }
     });
+
+    // 页面加载时即填充作者/标签下拉选项（不依赖查询结果）
+    refreshQueryFilterOptions();
 });
+
+// 刷新作者/标签下拉选项（后端返回全量去重列表，保留已选值）
+function refreshQueryFilterOptions() {
+    $.ajax({
+        url: baseUrl + "filter_options",
+        type: "GET",
+        success: function (response) {
+            if (response.status !== 'success' || !response.data) return;
+            var filters = [
+                { id: "#query_hoster", values: response.data.hosters || [] },
+                { id: "#query_tag", values: response.data.tags || [] }
+            ];
+            filters.forEach(function (f) {
+                var select = $(f.id);
+                var selected = select.val() || "";
+                select.empty().append($('<option value="">全部</option>'));
+                f.values.forEach(function (v) {
+                    select.append($("<option></option>").attr("value", v).text(v));
+                });
+                if (selected && f.values.indexOf(selected) !== -1) select.val(selected);
+            });
+        },
+        error: function (xhr, status, error) {
+            console.error("刷新筛选选项失败:", error);
+        }
+    });
+}
 
 // 执行查询的核心函数
 function performQuery() {
@@ -947,9 +1008,11 @@ function performQuery() {
         data: JSON.stringify({
             page: currentPage,
             page_size: pageSize,
+            query_case_id: $("#query_id").val().trim(),
             name: queryName,
             hoster_name: queryHoster,
-            tag: queryTag
+            tag: queryTag,
+            status: queryStatus
         }),
         beforeSend: function(xhr, settings) {
             var csrfToken = document.querySelector('[name=csrfmiddlewaretoken]')?.value;
@@ -972,6 +1035,9 @@ function performQuery() {
                     currentPage = totalPage;
                 }
 
+                // 刷新作者/标签下拉选项
+                refreshQueryFilterOptions();
+
                 // 渲染列表
                 renderCaseList(pageData);
 
@@ -985,6 +1051,10 @@ function performQuery() {
         error: function (xhr, status, error) {
             console.error("查询失败:", error);
             alert("查询失败：" + (xhr.responseJSON?.message || error));
+        },
+        complete: function () {
+            // 无论有无结果或是否失败，都保证下拉选项可用
+            refreshQueryFilterOptions();
         }
     });
 }

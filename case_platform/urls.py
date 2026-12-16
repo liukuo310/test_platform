@@ -11,4 +11,6 @@ urlpatterns = [
     path('delete', views.delete_test_case, name='delete_test_case'),
     path('update', views.update_test_case, name='update_test_case'),
     path('get', views.get_test_case, name='get_test_case'),
+    path('filter_options', views.get_filter_options, name='get_filter_options'),
+    path('export', views.export_test_case, name='export_test_case'),
 ]

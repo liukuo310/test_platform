@@ -3,7 +3,7 @@ import logging
 
 from django.db.models.query_utils import Q
 from django.shortcuts import render
-from django.http import JsonResponse
+from django.http import JsonResponse, HttpResponse
 from django.views.decorators.http import require_http_methods
 from case_platform.models import TestCase
 from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
@@ -226,6 +226,21 @@ def update_test_case(request):
         }, status=500)
 
 
+def get_filter_options(request):
+    """查询条件下拉选项：全量去重的作者与标签"""
+    hosters = TestCase.objects.exclude(hoster_name__isnull=True).exclude(hoster_name='') \
+        .values_list('hoster_name', flat=True).distinct().order_by('hoster_name')
+    tags = TestCase.objects.exclude(case_tag__isnull=True).exclude(case_tag='') \
+        .values_list('case_tag', flat=True).distinct().order_by('case_tag')
+    return JsonResponse({
+        'status': 'success',
+        'data': {
+            'hosters': list(hosters),
+            'tags': list(tags)
+        }
+    })
+
+
 def get_test_case(request):
     try:
 
@@ -247,13 +262,26 @@ def get_test_case(request):
         page_size = int(query_params.get("page_size", 10))
         cases = TestCase.objects.all()
         query = Q()
+        # 用例ID精确查询（非数字直接返回空结果）
+        # 注意：case_id 参数保留给单条详情查询，列表过滤用 query_case_id
+        query_id = str(query_params.get("query_case_id") or "").strip()
+        if query_id:
+            if query_id.isdigit():
+                query &= Q(case_id=int(query_id))
+            else:
+                query &= Q(case_id=-1)
+        # 前端参数名与模型字段名的映射
+        field_alias = {"tag": "case_tag", "status": "exec_status__status"}
         for key, value in query_params.items():
             if not value:
                 continue
             if key == "page" or key == "page_size":
                 continue
-            if key in [field.name for field in TestCase._meta.fields]:
-                query &= Q(**{key: value})
+            field_name = field_alias.get(key, key)
+            if key == "status":
+                query &= Q(**{field_name: value})
+            elif field_name in [field.name for field in TestCase._meta.fields]:
+                query &= Q(**{field_name: value})
         case_query = cases.filter(query).order_by("-case_id")
         paginator = Paginator(case_query, page_size)
         try:
@@ -294,6 +322,117 @@ def get_test_case(request):
         return JsonResponse({
             'status': 'failed',
             'message': f'服务器内部错误: {str(e)}'
+        }, status=500)
+
+
+@require_http_methods(["GET"])
+def export_test_case(request):
+    """导出当前查询结果为 Excel 表格（过滤条件与列表查询一致，导出全部匹配记录不分页）"""
+    from io import BytesIO
+    from urllib.parse import quote
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+    from openpyxl.utils import get_column_letter
+
+    try:
+        query_params = request.GET
+        query = Q()
+        # 用例ID精确查询（非数字直接返回空结果），与列表查询保持一致
+        query_id = str(query_params.get("query_case_id") or "").strip()
+        if query_id:
+            if query_id.isdigit():
+                query &= Q(case_id=int(query_id))
+            else:
+                query &= Q(case_id=-1)
+        field_alias = {"tag": "case_tag", "status": "exec_status__status"}
+        for key in ("name", "hoster_name", "tag", "status"):
+            value = (query_params.get(key) or "").strip()
+            if not value:
+                continue
+            query &= Q(**{field_alias.get(key, key): value})
+        cases = TestCase.objects.filter(query).order_by("-case_id")
+        if not cases.exists():
+            return JsonResponse({
+                'status': 'failed',
+                'message': '当前没有查询结果，无法导出'
+            })
+
+        headers = ["用例ID", "用例名称", "作者", "标签", "注释", "前置条件",
+                   "后置条件", "操作步骤", "断言", "执行状态", "更新时间", "最后更新人"]
+        rows = []
+        for case in cases:
+            # 操作步骤兼容新旧两种键名
+            step_lines = []
+            steps = case.case_steps or []
+            if isinstance(steps, list):
+                for i, s in enumerate(steps, 1):
+                    if isinstance(s, dict):
+                        action = s.get("action") or s.get("step_description") or ""
+                        expected = s.get("expected") or s.get("expected_result") or ""
+                        step_lines.append(f"{i}. {action} => {expected}")
+                    else:
+                        step_lines.append(f"{i}. {s}")
+            asserts = case.case_asserts
+            if isinstance(asserts, (list, dict)):
+                asserts_text = json.dumps(asserts, ensure_ascii=False)
+            else:
+                asserts_text = str(asserts or "")
+            status = case.exec_status or {}
+            status_text = status.get("status", "") if isinstance(status, dict) else str(status)
+            update_time = case.update_time.strftime("%Y-%m-%d %H:%M:%S") if case.update_time else ""
+            rows.append([
+                case.case_id, case.name or "", case.hoster_name or "", case.case_tag or "",
+                case.annotation or "", case.case_setup or "", case.case_teardown or "",
+                "\n".join(step_lines), asserts_text, status_text, update_time,
+                case.last_update_person or ""
+            ])
+
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "测试用例"
+        thin = Side(style="thin", color="BFBFBF")
+        border = Border(left=thin, right=thin, top=thin, bottom=thin)
+        base_font = Font(name="微软雅黑", size=11)
+        header_font = Font(name="微软雅黑", size=11, bold=True)
+        header_fill = PatternFill("solid", fgColor="D9D9D9")
+        ws.append(headers)
+        for cell in ws[1]:
+            cell.font = header_font
+            cell.fill = header_fill
+            cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            cell.border = border
+        for row in rows:
+            ws.append(row)
+        for row_cells in ws.iter_rows(min_row=2):
+            for cell in row_cells:
+                cell.font = base_font
+                cell.alignment = Alignment(vertical="center", wrap_text=True)
+                cell.border = border
+        # 列宽按内容自适应（中文按2字符计），上限60
+        for col_idx in range(1, len(headers) + 1):
+            max_len = 0
+            for row_cells in ws.iter_rows(min_row=1, min_col=col_idx, max_col=col_idx):
+                text = str(row_cells[0].value or "")
+                for line in text.split("\n"):
+                    width = sum(2 if ord(ch) > 127 else 1 for ch in line)
+                    max_len = max(max_len, width)
+            ws.column_dimensions[get_column_letter(col_idx)].width = min(max(max_len + 4, 8), 60)
+        ws.freeze_panes = "A2"
+
+        buffer = BytesIO()
+        wb.save(buffer)
+        filename = quote("测试用例导出.xlsx")
+        response = HttpResponse(
+            buffer.getvalue(),
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
+        response["Content-Disposition"] = f"attachment; filename*=UTF-8''{filename}"
+        return response
+    except Exception as e:
+        logger.error(f"导出测试用例失败: {str(e)}", exc_info=True)
+        return JsonResponse({
+            'status': 'failed',
+            'message': f'导出失败: {str(e)}'
         }, status=500)
 
 
