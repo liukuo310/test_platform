@@ -49,7 +49,8 @@ INSTALLED_APPS = [
     'api_platform.apps.ApiPlatformConfig',
     # 用例平台
     'case_platform.apps.CasePlatformConfig',
-
+    # 业务后台
+    'feature_platform.apps.FeaturePlatformConfig'
 ]
 
 MIDDLEWARE = [
@@ -178,9 +179,4 @@ CACHES = {
 SESSION_ENGINE = 'django.contrib.sessions.backends.cache'
 SESSION_CACHE_ALIAS = 'default'
 
-en_map = {
-            "1": "http://127.0.0.1:8000/",
-            "2": "http://127.0.0.1:8000/",
-            "3": "http://127.0.0.1:8000/",
-        }
 

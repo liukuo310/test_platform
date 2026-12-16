@@ -44,13 +44,55 @@
             transform: translateY(-2px);
             box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
         }
+
+        .edit-modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            animation: fadeIn 0.3s ease;
+        }
+
+        .edit-modal.show {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-content {
+            background: white;
+            border-radius: 12px;
+            max-width: 900px;
+            width: 90%;
+            max-height: 85vh;
+            overflow-y: auto;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            animation: slideUp 0.3s ease;
+        }
+
+        @keyframes slideUp {
+            from {
+                transform: translateY(50px);
+                opacity: 0;
+            }
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
     </style>
 </head>
 
 <body class="bg-gradient-to-br from-purple-50 via-blue-50 to-indigo-50 font-sans min-h-screen">
+<a href="/test_case/case_main/" title="返回上一级" aria-label="返回上一级" class="fixed top-4 left-4 z-50 inline-flex items-center justify-center w-9 h-9 bg-white border border-gray-300 rounded-full shadow text-gray-700 hover:bg-gray-100" style="position:fixed;top:16px;left:16px;z-index:9999;text-decoration:none;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg></a>
 
-    <!-- 主容器 -->
-    <div class="container mx-auto py-8 px-6 max-w-7xl">
+
+    <!-- 主容器：全宽铺满窗口 -->
+    <div class="w-full py-8 px-6">
 
         <!-- 页面标题 -->
         <div class="mb-8">
@@ -69,16 +111,49 @@
 
             <div class="mb-6">
                 <label for="requirement_input" class="block text-sm font-medium text-gray-700 mb-2">
-                    <span class="text-red-500">*</span> 请输入需求文档或需求描述
+                    请输入需求文档或需求描述
                 </label>
                 <textarea id="requirement_input" rows="8" class="w-full px-4 py-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-base" placeholder="例如：&#10;用户登录功能需求：&#10;1. 用户可以通过手机号和密码登录&#10;2. 支持验证码登录方式&#10;3. 密码错误超过5次锁定账号30分钟&#10;4. 登录成功后跳转到首页&#10;5. 支持记住登录状态7天"></textarea>
             </div>
 
             <div class="mb-6">
-                <label for="api_key_input" class="block text-sm font-medium text-gray-700 mb-2">
-                    AI API Key（可选）
+                <label class="block text-sm font-medium text-gray-700 mb-2">
+                    <i class="fas fa-link text-purple-600 mr-1"></i>需求文档地址（可选，可添加多个）
                 </label>
-                <input type="password" id="api_key_input" class="w-full px-4 py-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-base" placeholder="如果不配置，将使用系统默认 API Key">
+                <div id="requirement_url_list" class="space-y-3"></div>
+                <button type="button" id="add_url_btn" class="mt-3 px-4 py-2 bg-white border border-purple-300 hover:bg-purple-50 text-purple-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all duration-200 flex items-center gap-2 text-sm">
+                    <i class="fas fa-plus"></i> 添加地址
+                </button>
+                <p class="text-xs text-gray-500 mt-2">
+                    <i class="fas fa-info-circle mr-1"></i>填写需求文档链接后，系统会抓取页面内容并合并到需求描述中一起分析（最多 5 个，需为公网可访问地址）
+                </p>
+            </div>
+
+            <div class="mb-6">
+                <label for="model_select" class="block text-sm font-medium text-gray-700 mb-2">
+                    <i class="fas fa-brain text-purple-600 mr-1"></i>选择模型
+                </label>
+                <select id="model_select" class="w-full px-4 py-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-base bg-white">
+                    {% for model in ai_models %}
+                    <option value="{{ model.id }}"{% if model.id == 'qwen-plus' %} selected{% endif %}>{{ model.label }}{% if model.provider %} · {{ model.provider }}{% endif %}</option>
+                    {% endfor %}
+                </select>
+                <p class="text-xs text-gray-500 mt-2">
+                    <i class="fas fa-info-circle mr-1"></i>模型密钥与地址由平台统一配置，无需手动输入
+                </p>
+            </div>
+
+            <div class="mb-6">
+                <label class="block text-sm font-medium text-gray-700 mb-2">
+                    <i class="fas fa-code-branch text-blue-600 mr-1"></i>PR 地址（可选，可添加多个）
+                </label>
+                <div id="pr_url_list" class="space-y-3"></div>
+                <button type="button" id="add_pr_btn" class="mt-3 px-4 py-2 bg-white border border-blue-300 hover:bg-blue-50 text-blue-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all duration-200 flex items-center gap-2 text-sm">
+                    <i class="fas fa-plus"></i> 添加 PR 地址
+                </button>
+                <p class="text-xs text-gray-500 mt-2">
+                    <i class="fas fa-info-circle mr-1"></i>支持 GitHub 与 Gitee 的 PR 地址（需为公开仓库），系统会读取该 PR 的变更代码并生成覆盖各分支的用例（最多 5 个）
+                </p>
             </div>
 
             <div class="flex justify-end gap-4">
@@ -138,19 +213,167 @@
         </div>
     </div>
 
+
+    <!-- 编辑用例弹窗 -->
+    <div id="edit_modal" class="edit-modal">
+        <div class="modal-content">
+            <div class="bg-gradient-to-r from-purple-600 to-blue-600 text-white px-6 py-4 rounded-t-xl flex justify-between items-center">
+                <h3 class="text-xl font-bold">
+                    <i class="fas fa-edit mr-2"></i>编辑测试用例
+                </h3>
+                <button onclick="closeEditModal()" class="text-white hover:text-gray-200 transition">
+                    <i class="fas fa-times text-2xl"></i>
+                </button>
+            </div>
+
+            <div class="p-6 space-y-4">
+                <input type="hidden" id="edit_case_index">
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">
+                        <span class="text-red-500">*</span> 用例名称
+                    </label>
+                    <input type="text" id="edit_name" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500">
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">负责人</label>
+                        <input type="text" id="edit_hoster_name" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">标签</label>
+                        <input type="text" id="edit_case_tag" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">用例描述</label>
+                    <textarea id="edit_annotation" rows="2" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"></textarea>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">前置条件</label>
+                    <textarea id="edit_case_setup" rows="2" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"></textarea>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">后置条件</label>
+                    <textarea id="edit_case_teardown" rows="2" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"></textarea>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">
+                        <i class="fas fa-list-ol text-blue-600 mr-1"></i>测试步骤
+                    </label>
+                    <div id="edit_steps_container" class="space-y-3">
+                        <!-- 动态插入步骤输入框 -->
+                    </div>
+                    <button onclick="addEditStep()" class="mt-3 px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-lg text-sm transition">
+                        <i class="fas fa-plus mr-1"></i>添加步骤
+                    </button>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">
+                        <i class="fas fa-check-circle text-purple-600 mr-1"></i>预期结果
+                    </label>
+                    <textarea id="edit_case_asserts" rows="3" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500" placeholder="请输入预期结果描述..."></textarea>
+                </div>
+            </div>
+
+            <div class="border-t border-gray-200 px-6 py-4 flex justify-end gap-3 rounded-b-xl">
+                <button onclick="closeEditModal()" class="px-6 py-2 bg-gray-500 hover:bg-gray-600 text-white rounded-lg transition">
+                    取消
+                </button>
+                <button onclick="saveEditCase()" class="px-6 py-2 bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 text-white rounded-lg transition shadow-lg">
+                    <i class="fas fa-save mr-1"></i>保存
+                </button>
+            </div>
+        </div>
+    </div>
+
     <script>
         let generatedCases = [];
+
+        // ===== 地址输入组：需求文档地址与 PR 地址共用同一套增删逻辑 =====
+        function createUrlGroup(listId, inputClass, placeholder) {
+            const list = document.getElementById(listId);
+
+            function refreshRemoveState() {
+                const inputs = list.querySelectorAll('.' + inputClass);
+                inputs.forEach(function(input) {
+                    const btn = input.closest('div').querySelector('.remove-url-btn');
+                    btn.disabled = inputs.length <= 1;
+                    btn.classList.toggle('opacity-40', btn.disabled);
+                    btn.classList.toggle('cursor-not-allowed', btn.disabled);
+                });
+            }
+
+            function addRow(value) {
+                const row = document.createElement('div');
+                row.className = 'flex items-center gap-3';
+                row.innerHTML = `
+                    <input type="url" class="${inputClass} flex-1 px-4 py-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-base" placeholder="${placeholder}">
+                    <button type="button" class="remove-url-btn px-3 py-3 bg-gray-100 hover:bg-red-100 text-gray-500 hover:text-red-600 rounded-lg focus:outline-none transition-all duration-200" title="删除该地址">
+                        <i class="fas fa-trash-alt"></i>
+                    </button>
+                `;
+                row.querySelector('.' + inputClass).value = value || '';
+                row.querySelector('.remove-url-btn').addEventListener('click', function() {
+                    row.remove();
+                    refreshRemoveState();
+                });
+                list.appendChild(row);
+                return row;
+            }
+
+            function collect() {
+                const urls = [];
+                list.querySelectorAll('.' + inputClass).forEach(function(input) {
+                    const val = input.value.trim();
+                    if (val && urls.indexOf(val) === -1) {
+                        urls.push(val);
+                    }
+                });
+                return urls;
+            }
+
+            // 默认给一行
+            addRow();
+            refreshRemoveState();
+
+            return { addRow: addRow, collect: collect, refresh: refreshRemoveState };
+        }
+
+        const requirementUrlGroup = createUrlGroup('requirement_url_list', 'requirement-url-input', 'https://example.com/需求文档');
+        const prUrlGroup = createUrlGroup('pr_url_list', 'pr-url-input', 'https://github.com/组织/仓库/pull/123');
+
+        document.getElementById('add_url_btn').addEventListener('click', function() {
+            const row = requirementUrlGroup.addRow();
+            requirementUrlGroup.refresh();
+            row.querySelector('.requirement-url-input').focus();
+        });
+
+        document.getElementById('add_pr_btn').addEventListener('click', function() {
+            const row = prUrlGroup.addRow();
+            prUrlGroup.refresh();
+            row.querySelector('.pr-url-input').focus();
+        });
 
         // 智能生成用例
         document.getElementById('generate_btn').addEventListener('click', async function() {
             const requirementText = document.getElementById('requirement_input').value.trim();
+            const requirementUrls = requirementUrlGroup.collect();
+            const prUrls = prUrlGroup.collect();
 
-            if (!requirementText) {
-                showError('请输入需求描述');
+            // 需求描述非必填，但需求描述、文档地址、PR 地址至少要有一项
+            if (!requirementText && !requirementUrls.length && !prUrls.length) {
+                showError('请至少填写需求描述、需求文档地址或 PR 地址中的一项');
                 return;
             }
 
-            if (requirementText.length < 10) {
+            if (requirementText && requirementText.length < 10 && !requirementUrls.length && !prUrls.length) {
                 showError('需求描述过于简短，请提供更详细的信息');
                 return;
             }
@@ -161,14 +384,19 @@
             hideResult();
 
             try {
-                const apiKey = document.getElementById('api_key_input').value.trim();
+                const modelId = document.getElementById('model_select').value;
 
                 const requestBody = {
-                    requirement_text: requirementText
+                    requirement_text: requirementText,
+                    model_id: modelId
                 };
 
-                if (apiKey) {
-                    requestBody.api_key = apiKey;
+                if (requirementUrls.length) {
+                    requestBody.requirement_urls = requirementUrls;
+                }
+
+                if (prUrls.length) {
+                    requestBody.pr_urls = prUrls;
                 }
 
                 const response = await fetch('/test_case/generate_test_case/', {
@@ -202,15 +430,24 @@
             const container = document.getElementById('generated_cases_list');
             const countElement = document.getElementById('generated_count');
 
+            if (!cases || !Array.isArray(cases)) {
+                console.error('用例数据无效:', cases);
+                showError('用例数据格式错误');
+                return;
+            }
+
             countElement.textContent = cases.length;
             container.innerHTML = '';
 
             cases.forEach((testCase, index) => {
-                const caseCard = createCaseCard(testCase, index);
-                container.appendChild(caseCard);
+                try {
+                    const caseCard = createCaseCard(testCase, index);
+                    container.appendChild(caseCard);
+                } catch (error) {
+                    console.error(`渲染用例 ${index} 失败:`, error);
+                }
             });
         }
-
         // 创建用例卡片
         function createCaseCard(testCase, index) {
             const card = document.createElement('div');
@@ -226,14 +463,25 @@
                 : '<p class="text-sm text-gray-500">暂无步骤信息</p>';
 
             const assertsHtml = testCase.case_asserts && testCase.case_asserts.length > 0
-                ? testCase.case_asserts.map(assert => `
-                    <div class="inline-block bg-purple-100 text-purple-800 text-xs px-3 py-1 rounded-full mr-2 mb-1">
-                        <i class="fas fa-check-double mr-1"></i>${assert.assert_type}: ${assert.assert_field}
-                    </div>
-                `).join('')
-                : '<p class="text-sm text-gray-500">暂无断言信息</p>';
+                ? (Array.isArray(testCase.case_asserts)
+                    ? testCase.case_asserts.map(assert => `
+                        <div class="inline-block bg-purple-100 text-purple-800 text-xs px-3 py-1 rounded-full mr-2 mb-1">
+                            <i class="fas fa-check-double mr-1"></i>${assert.assert_type}: ${assert.assert_field}
+                        </div>
+                    `).join('')
+                    : `<div class="text-sm text-gray-700">${testCase.case_asserts}</div>`)
+                : '<p class="text-sm text-gray-500">暂无预期结果</p>';
 
             card.innerHTML = `
+                <div class="absolute top-4 right-4 flex gap-2">
+                    <button onclick="editCase(${index})" class="px-3 py-1 bg-blue-500 hover:bg-blue-600 text-white text-sm rounded-lg transition shadow-md" title="编辑">
+                        <i class="fas fa-edit"></i>
+                    </button>
+                    <button onclick="deleteCase(${index})" class="px-3 py-1 bg-red-500 hover:bg-red-600 text-white text-sm rounded-lg transition shadow-md" title="删除">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </div>
+
                 <div class="flex items-start justify-between mb-4">
                     <div class="flex-1">
                         <div class="flex items-center mb-2">
@@ -276,7 +524,7 @@
 
                 <div class="mb-3">
                     <h4 class="text-sm font-semibold text-gray-700 mb-2">
-                        <i class="fas fa-check-circle text-purple-600 mr-1"></i>断言规则
+                        <i class="fas fa-check-circle text-purple-600 mr-1"></i>预期结果
                     </h4>
                     <div>
                         ${assertsHtml}
@@ -291,6 +539,119 @@
             `;
 
             return card;
+        }
+
+        // 编辑用例
+        function editCase(index) {
+            const testCase = generatedCases[index];
+            document.getElementById('edit_case_index').value = index;
+            document.getElementById('edit_name').value = testCase.name || '';
+            document.getElementById('edit_hoster_name').value = testCase.hoster_name || '';
+            document.getElementById('edit_case_tag').value = testCase.case_tag || '';
+            document.getElementById('edit_annotation').value = testCase.annotation || '';
+            document.getElementById('edit_case_setup').value = testCase.case_setup || '';
+            document.getElementById('edit_case_teardown').value = testCase.case_teardown || '';
+            document.getElementById('edit_case_asserts').value = testCase.case_asserts || '';
+
+            // 渲染步骤
+            const stepsContainer = document.getElementById('edit_steps_container');
+            stepsContainer.innerHTML = '';
+            if (testCase.case_steps && testCase.case_steps.length > 0) {
+                testCase.case_steps.forEach((step, stepIndex) => {
+                    addStepToEditModal(step, stepIndex);
+                });
+            } else {
+                addStepToEditModal(null, 0);
+            }
+
+            // 显示弹窗
+            document.getElementById('edit_modal').classList.add('show');
+        }
+
+        // 关闭编辑弹窗
+        function closeEditModal() {
+            document.getElementById('edit_modal').classList.remove('show');
+        }
+
+        // 添加步骤到编辑弹窗
+        function addStepToEditModal(step = null, index = 0) {
+            const container = document.getElementById('edit_steps_container');
+            const stepDiv = document.createElement('div');
+            stepDiv.className = 'bg-gray-50 border border-gray-200 rounded-lg p-3';
+            stepDiv.innerHTML = `
+                <div class="flex justify-between items-center mb-2">
+                    <span class="text-sm font-semibold text-gray-700">步骤 ${index + 1}</span>
+                    <button onclick="removeStep(this)" class="text-red-500 hover:text-red-700 text-sm">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+                <div class="space-y-2">
+                    <input type="number" placeholder="步骤序号" value="${step ? step.step_number : index + 1}" class="step-number w-full px-3 py-2 border border-gray-300 rounded text-sm">
+                    <input type="text" placeholder="步骤描述" value="${step ? step.step_description : ''}" class="step-description w-full px-3 py-2 border border-gray-300 rounded text-sm">
+                    <input type="text" placeholder="预期结果" value="${step ? step.expected_result : ''}" class="step-expected-result w-full px-3 py-2 border border-gray-300 rounded text-sm">
+                </div>
+            `;
+            container.appendChild(stepDiv);
+        }
+
+        function addEditStep() {
+            const container = document.getElementById('edit_steps_container');
+            const index = container.children.length;
+            addStepToEditModal(null, index);
+        }
+
+        function removeStep(btn) {
+            btn.closest('.bg-gray-50').remove();
+            // 重新编号
+            const steps = document.querySelectorAll('#edit_steps_container > div');
+            steps.forEach((step, idx) => {
+                step.querySelector('span').textContent = `步骤 ${idx + 1}`;
+            });
+        }
+
+        // 保存编辑的用例
+        function saveEditCase() {
+            const index = parseInt(document.getElementById('edit_case_index').value);
+
+            // 收集步骤数据
+            const steps = [];
+            const stepElements = document.querySelectorAll('#edit_steps_container > div');
+            stepElements.forEach((stepEl, idx) => {
+                steps.push({
+                    step_number: parseInt(stepEl.querySelector('.step-number').value) || idx + 1,
+                    step_description: stepEl.querySelector('.step-description').value,
+                    expected_result: stepEl.querySelector('.step-expected-result').value
+                });
+            });
+
+            // 更新用例数据
+            generatedCases[index] = {
+                ...generatedCases[index],
+                name: document.getElementById('edit_name').value,
+                hoster_name: document.getElementById('edit_hoster_name').value,
+                case_tag: document.getElementById('edit_case_tag').value,
+                annotation: document.getElementById('edit_annotation').value,
+                case_setup: document.getElementById('edit_case_setup').value,
+                case_teardown: document.getElementById('edit_case_teardown').value,
+                case_steps: steps,
+                case_asserts: document.getElementById('edit_case_asserts').value
+            };
+
+            try {
+                displayGeneratedCases(generatedCases);
+                closeEditModal();
+            } catch (error) {
+                console.error('刷新显示失败:', error);
+                alert('保存成功，但刷新显示时出错：' + error.message);
+            }
+        }
+
+        // 删除用例
+        function deleteCase(index) {
+            if (confirm(`确定要删除测试用例 "${generatedCases[index].name}" 吗？`)) {
+                generatedCases.splice(index, 1);
+                displayGeneratedCases(generatedCases);
+            }
         }
 
         // 确认创建用例
