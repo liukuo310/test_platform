@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 接口用例生成</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" rel="stylesheet">
+    <style>
+        .loading-spinner {
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        .fade-in {
+            animation: fadeIn 0.5s ease-in;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .case-card {
+            transition: all 0.3s ease;
+        }
+
+        .case-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+        }
+    </style>
+</head>
+
+<body class="bg-gradient-to-br from-purple-50 via-blue-50 to-indigo-50 font-sans min-h-screen">
+
+    <!-- 主容器：全宽铺满窗口 -->
+    <div class="w-full py-8 px-6">
+
+        <!-- 页面标题 -->
+        <div class="mb-8">
+            <h1 class="text-4xl font-bold text-gray-800 mb-2">
+                <i class="fas fa-robot text-purple-600 mr-3"></i>AI 接口用例生成
+            </h1>
+            <p class="text-gray-600 text-lg">根据需求描述与 PR 代码变更，AI 自动生成接口测试用例，确认后导入用例库</p>
+        </div>
+
+        <!-- 错误提示 -->
+        <div id="error_message" class="hidden mb-6 bg-red-50 border border-red-300 text-red-700 px-5 py-4 rounded-lg fade-in">
+            <i class="fas fa-exclamation-circle mr-2"></i><span id="error_text"></span>
+        </div>
+
+        <!-- 生成配置区域 -->
+        <div class="bg-white rounded-xl shadow-lg p-8 mb-6">
+            <div class="flex items-center mb-6">
+                <i class="fas fa-sliders text-purple-600 text-2xl mr-3"></i>
+                <h2 class="text-2xl font-bold text-gray-800">生成配置</h2>
+            </div>
+
+            <div class="mb-6">
+                <label class="block text-sm font-medium text-gray-700 mb-2">
+                    <i class="fas fa-link text-purple-600 mr-1"></i>需求文档地址（可选，可添加多个）
+                </label>
+                <div id="requirement_url_list" class="space-y-3"></div>
+                <button type="button" id="add_url_btn" class="mt-3 px-4 py-2 bg-white border border-purple-300 hover:bg-purple-50 text-purple-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all duration-200 flex items-center gap-2 text-sm">
+                    <i class="fas fa-plus"></i> 添加地址
+                </button>
+                <p class="text-xs text-gray-500 mt-2">
+                    <i class="fas fa-info-circle mr-1"></i>填写需求文档链接后，系统会抓取页面内容参与分析（最多 5 个，需为公网可访问地址）；需求文档地址与 PR 地址至少填写一项
+                </p>
+            </div>
+
+            <div class="mb-6">
+                <label class="block text-sm font-medium text-gray-700 mb-2">
+                    <i class="fas fa-code-branch text-purple-600 mr-1"></i>PR 地址（可选，可添加多个）
+                </label>
+                <div id="pr_url_list" class="space-y-3"></div>
+                <button type="button" id="add_pr_btn" class="mt-3 px-4 py-2 bg-white border border-purple-300 hover:bg-purple-50 text-purple-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all duration-200 flex items-center gap-2 text-sm">
+                    <i class="fas fa-plus"></i> 添加 PR 地址
+                </button>
+                <p class="text-xs text-gray-500 mt-2">
+                    <i class="fas fa-info-circle mr-1"></i>支持 GitHub / Gitee 公开仓库的 Pull Request 链接，系统会读取 PR 的代码变更（diff）参与分析（最多 5 个）；需求文档地址与 PR 地址至少填写一项
+                </p>
+            </div>
+
+            <div class="mb-6">
+                <label for="model_select" class="block text-sm font-medium text-gray-700 mb-2">
+                    <i class="fas fa-microchip text-purple-600 mr-1"></i>选择模型
+                </label>
+                <select id="model_select" class="w-full md:w-1/2 px-4 py-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-base bg-white">
+                    {% for model in ai_models %}
+                    <option value="{{ model.id }}"{% if model.id == 'qwen-plus' %} selected{% endif %}>{{ model.label }}{% if model.provider %} · {{ model.provider }}{% endif %}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <button type="button" id="generate_btn" class="px-8 py-3 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-semibold rounded-lg shadow-lg focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all duration-200 flex items-center gap-2">
+                <i class="fas fa-magic"></i> <span>AI 生成接口用例</span>
+            </button>
+        </div>
+
+        <!-- 生成结果区域 -->
+        <div id="result_section" class="hidden bg-white rounded-xl shadow-lg p-8 mb-6 fade-in">
+            <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+                <div class="flex items-center">
+                    <i class="fas fa-list-check text-green-600 text-2xl mr-3"></i>
+                    <h2 class="text-2xl font-bold text-gray-800">生成结果</h2>
+                    <span class="ml-3 px-3 py-1 bg-purple-100 text-purple-700 rounded-full text-sm font-medium">共 <span id="generated_count">0</span> 个用例</span>
+                </div>
+                <div class="flex gap-3">
+                    <button type="button" id="regenerate_btn" class="px-5 py-2 bg-white border border-purple-300 hover:bg-purple-50 text-purple-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all duration-200 flex items-center gap-2 text-sm">
+                        <i class="fas fa-rotate"></i> 重新生成
+                    </button>
+                    <button type="button" id="confirm_create_btn" class="px-5 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg shadow focus:outline-none focus:ring-2 focus:ring-green-500 transition-all duration-200 flex items-center gap-2 text-sm">
+                        <i class="fas fa-check"></i> 确认导入用例库
+                    </button>
+                </div>
+            </div>
+            <p class="text-xs text-gray-500 mb-4"><i class="fas fa-info-circle mr-1"></i>标注「建议新接口」的步骤在导入时会自动登记为未发布接口；导入的用例默认未发布，可在用例管理中查看执行。</p>
+            <div id="generated_cases_list" class="space-y-5"></div>
+        </div>
+    </div>
+
+    <script>
+        // ---------- 工具函数 ----------
+        function escapeHtml(str) {
+            return String(str == null ? '' : str)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+
+        function showError(msg) {
+            document.getElementById('error_text').textContent = msg;
+            const box = document.getElementById('error_message');
+            box.classList.remove('hidden');
+            clearTimeout(showError._timer);
+            showError._timer = setTimeout(function() { box.classList.add('hidden'); }, 5000);
+            box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        function prettyJson(obj) {
+            if (obj == null) return '';
+            if (typeof obj === 'string') return obj;
+            try { return JSON.stringify(obj, null, 2); } catch (e) { return String(obj); }
+        }
+
+        function setBtnLoading(btn, loading, loadingText) {
+            const icon = btn.querySelector('i');
+            const span = btn.querySelector('span');
+            if (loading) {
+                btn.disabled = true;
+                btn.dataset.origHtml = btn.innerHTML;
+                btn.classList.add('opacity-60', 'cursor-not-allowed');
+                if (icon) icon.className = 'fas fa-spinner loading-spinner';
+                if (span && loadingText) span.textContent = loadingText;
+            } else {
+                btn.disabled = false;
+                btn.classList.remove('opacity-60', 'cursor-not-allowed');
+                if (btn.dataset.origHtml) btn.innerHTML = btn.dataset.origHtml;
+            }
+        }
+
+        // ---------- PR 地址输入组（可增删，默认一行） ----------
+        function createUrlGroup(listId, inputClass, placeholder) {
+            const list = document.getElementById(listId);
+
+            function refreshRemoveState() {
+                const inputs = list.querySelectorAll('.' + inputClass);
+                inputs.forEach(function(input) {
+                    const btn = input.closest('div').querySelector('.remove-url-btn');
+                    btn.disabled = inputs.length <= 1;
+                    btn.classList.toggle('opacity-40', btn.disabled);
+                    btn.classList.toggle('cursor-not-allowed', btn.disabled);
+                });
+            }
+
+            function addRow(value) {
+                const row = document.createElement('div');
+                row.className = 'flex items-center gap-3';
+                row.innerHTML = `
+                    <input type="url" class="${inputClass} flex-1 px-4 py-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-base" placeholder="${placeholder}">
+                    <button type="button" class="remove-url-btn px-3 py-3 bg-gray-100 hover:bg-red-100 text-gray-500 hover:text-red-600 rounded-lg focus:outline-none transition-all duration-200" title="删除该地址">
+                        <i class="fas fa-trash-alt"></i>
+                    </button>
+                `;
+                row.querySelector('.' + inputClass).value = value || '';
+                row.querySelector('.remove-url-btn').addEventListener('click', function() {
+                    row.remove();
+                    refreshRemoveState();
+                });
+                list.appendChild(row);
+                return row;
+            }
+
+            function collect() {
+                const urls = [];
+                list.querySelectorAll('.' + inputClass).forEach(function(input) {
+                    const val = input.value.trim();
+                    if (val && urls.indexOf(val) === -1) urls.push(val);
+                });
+                return urls;
+            }
+
+            addRow();
+            refreshRemoveState();
+            return { addRow: addRow, collect: collect, refresh: refreshRemoveState };
+        }
+
+        const requirementUrlGroup = createUrlGroup('requirement_url_list', 'requirement-url-input', 'https://example.com/需求文档');
+        const prUrlGroup = createUrlGroup('pr_url_list', 'pr-url-input', 'https://github.com/组织/仓库/pull/123');
+        document.getElementById('add_url_btn').addEventListener('click', function() {
+            const row = requirementUrlGroup.addRow();
+            requirementUrlGroup.refresh();
+            row.querySelector('.requirement-url-input').focus();
+        });
+        document.getElementById('add_pr_btn').addEventListener('click', function() {
+            const row = prUrlGroup.addRow();
+            prUrlGroup.refresh();
+            row.querySelector('.pr-url-input').focus();
+        });
+
+        // ---------- AI 生成 ----------
+        let generatedCases = [];
+
+        async function doGenerate() {
+            const requirementUrls = requirementUrlGroup.collect();
+            const prUrls = prUrlGroup.collect();
+            if (!requirementUrls.length && !prUrls.length) {
+                showError('请至少填写需求文档地址或 PR 地址中的一项');
+                return;
+            }
+            const btn = document.getElementById('generate_btn');
+            setBtnLoading(btn, true, 'AI 生成中，请稍候…');
+            document.getElementById('result_section').classList.add('hidden');
+            try {
+                const resp = await fetch('/api_platform/generate_api_case/', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        requirement_urls: requirementUrls,
+                        pr_urls: prUrls,
+                        model_id: document.getElementById('model_select').value
+                    })
+                });
+                const json = await resp.json();
+                if (!resp.ok || json.status === 'failed') {
+                    showError(json.message || '生成失败，请稍后重试');
+                    return;
+                }
+                generatedCases = json.data || [];
+                renderGeneratedCases();
+                document.getElementById('result_section').classList.remove('hidden');
+                document.getElementById('result_section').scrollIntoView({ behavior: 'smooth' });
+            } catch (e) {
+                showError('请求失败：' + e.message);
+            } finally {
+                setBtnLoading(btn, false);
+            }
+        }
+
+        function renderGeneratedCases() {
+            const listEl = document.getElementById('generated_cases_list');
+            document.getElementById('generated_count').textContent = generatedCases.length;
+            listEl.innerHTML = '';
+            generatedCases.forEach(function(c, idx) {
+                const steps = c.steps || [];
+                const stepsRows = steps.map(function(s) {
+                    const isNew = !s.api_id || Number(s.api_id) === 0;
+                    const badge = isNew
+                        ? '<span class="ml-2 px-2 py-0.5 bg-orange-100 text-orange-700 rounded-full text-xs">建议新接口</span>'
+                        : '<span class="ml-2 px-2 py-0.5 bg-blue-100 text-blue-700 rounded-full text-xs">ID ' + escapeHtml(s.api_id) + '</span>';
+                    const paramsStr = prettyJson(s.params);
+                    const bodyStr = prettyJson(s.body);
+                    return `
+                        <tr class="border-t border-gray-100">
+                            <td class="px-3 py-2 align-top">${escapeHtml(s.api_name || '')}${badge}</td>
+                            <td class="px-3 py-2 align-top"><span class="px-2 py-0.5 bg-gray-100 rounded text-xs font-mono">${escapeHtml(s.method || '')}</span></td>
+                            <td class="px-3 py-2 align-top font-mono text-xs break-all">${escapeHtml(s.api_path || '')}</td>
+                            <td class="px-3 py-2 align-top font-mono text-xs whitespace-pre-wrap break-all">${escapeHtml(paramsStr)}</td>
+                            <td class="px-3 py-2 align-top font-mono text-xs whitespace-pre-wrap break-all">${escapeHtml(bodyStr)}</td>
+                            <td class="px-3 py-2 align-top text-xs">${escapeHtml(s.assert_result || '')}</td>
+                        </tr>`;
+                }).join('');
+                const card = document.createElement('div');
+                card.className = 'case-card border border-gray-200 rounded-xl p-5 bg-white';
+                card.innerHTML = `
+                    <div class="flex items-start justify-between gap-3 mb-3">
+                        <div>
+                            <div class="text-lg font-bold text-gray-800"><i class="fas fa-vial text-purple-500 mr-2"></i>${escapeHtml(c.name || '未命名用例')}</div>
+                            <div class="text-sm text-gray-500 mt-1">${escapeHtml(c.annotation || '')}</div>
+                            <div class="mt-2 flex gap-2 flex-wrap">
+                                ${c.model ? '<span class="px-2 py-0.5 bg-purple-50 text-purple-700 rounded text-xs">模块：' + escapeHtml(c.model) + '</span>' : ''}
+                                ${c.tag ? '<span class="px-2 py-0.5 bg-indigo-50 text-indigo-700 rounded text-xs">标签：' + escapeHtml(c.tag) + '</span>' : ''}
+                                <span class="px-2 py-0.5 bg-gray-100 text-gray-600 rounded text-xs">${steps.length} 个步骤</span>
+                            </div>
+                        </div>
+                        <button type="button" class="delete-case-btn px-3 py-2 bg-gray-100 hover:bg-red-100 text-gray-500 hover:text-red-600 rounded-lg text-sm transition-all duration-200" title="删除该用例">
+                            <i class="fas fa-trash-alt"></i>
+                        </button>
+                    </div>
+                    <div class="overflow-x-auto border border-gray-100 rounded-lg">
+                        <table class="min-w-full text-sm">
+                            <thead class="bg-gray-50 text-gray-600">
+                                <tr>
+                                    <th class="px-3 py-2 text-left font-medium">接口</th>
+                                    <th class="px-3 py-2 text-left font-medium">方法</th>
+                                    <th class="px-3 py-2 text-left font-medium">路径</th>
+                                    <th class="px-3 py-2 text-left font-medium">Params</th>
+                                    <th class="px-3 py-2 text-left font-medium">Body</th>
+                                    <th class="px-3 py-2 text-left font-medium">断言</th>
+                                </tr>
+                            </thead>
+                            <tbody>${stepsRows || '<tr><td colspan="6" class="px-3 py-3 text-gray-400 text-center">无步骤</td></tr>'}</tbody>
+                        </table>
+                    </div>`;
+                card.querySelector('.delete-case-btn').addEventListener('click', function() {
+                    generatedCases.splice(idx, 1);
+                    renderGeneratedCases();
+                    if (!generatedCases.length) document.getElementById('result_section').classList.add('hidden');
+                });
+                listEl.appendChild(card);
+            });
+        }
+
+        document.getElementById('generate_btn').addEventListener('click', doGenerate);
+        document.getElementById('regenerate_btn').addEventListener('click', doGenerate);
+
+        // ---------- 确认导入 ----------
+        document.getElementById('confirm_create_btn').addEventListener('click', async function() {
+            if (!generatedCases.length) {
+                showError('没有可导入的用例');
+                return;
+            }
+            const btn = this;
+            setBtnLoading(btn, true, '导入中…');
+            try {
+                const resp = await fetch('/api_platform/import_api_cases/', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ cases: generatedCases })
+                });
+                const json = await resp.json();
+                if (!resp.ok || json.status === 'failed') {
+                    showError(json.message || '导入失败');
+                    return;
+                }
+                alert(json.message || '导入成功');
+                generatedCases = [];
+                document.getElementById('result_section').classList.add('hidden');
+            } catch (e) {
+                showError('请求失败：' + e.message);
+            } finally {
+                setBtnLoading(btn, false);
+            }
+        });
+    </script>
+</body>
+
+</html>

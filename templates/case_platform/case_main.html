@@ -8,6 +8,10 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" rel="stylesheet">
     <style>
+        body {
+            font-family: "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+        }
+
         /* 底部滑出半屏弹窗样式 */
         .bottom-sheet-modal {
             display: none;
@@ -18,7 +22,8 @@
             width: 100%;
             height: 100%;
             overflow: hidden;
-            background-color: rgba(0, 0, 0, 0.5);
+            background-color: rgba(15, 23, 42, 0.55);
+            backdrop-filter: blur(2px);
         }
 
         .bottom-sheet-content {
@@ -26,13 +31,13 @@
             bottom: 0;
             left: 0;
             right: 0;
-            background-color: #fefefe;
-            border-radius: 1rem 1rem 0 0;
-            padding: 2rem;
+            background-color: #ffffff;
+            border-radius: 1.25rem 1.25rem 0 0;
+            padding: 2rem 2.5rem;
             height: 80vh;
             max-height: 80vh;
             overflow-y: auto;
-            box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.15);
+            box-shadow: 0 -8px 30px rgba(15, 23, 42, 0.18);
             animation: slideUp 0.3s ease-out;
         }
 
@@ -47,13 +52,13 @@
 
         .bottom-sheet-close {
             position: absolute;
-            top: 1rem;
-            right: 1.5rem;
+            top: 1.25rem;
+            right: 1.75rem;
             color: #9ca3af;
-            font-size: 2rem;
+            font-size: 1.75rem;
             font-weight: bold;
             cursor: pointer;
-            transition: color 0.3s ease;
+            transition: color 0.2s ease;
             line-height: 1;
         }
 
@@ -61,15 +66,36 @@
             color: #1f2937;
         }
 
-        /* 分页控件样式 */
-        .pagination-btn {
+        /* 弹窗表单统一控件风格 */
+        .bottom-sheet-content input[type="text"],
+        .bottom-sheet-content input[type="number"],
+        .bottom-sheet-content textarea,
+        .bottom-sheet-content select {
+            border-radius: 0.5rem;
+            border-color: #e5e7eb;
+            background-color: #f9fafb;
             transition: all 0.2s;
         }
 
+        .bottom-sheet-content input:focus,
+        .bottom-sheet-content textarea:focus,
+        .bottom-sheet-content select:focus {
+            background-color: #ffffff;
+            border-color: #6366f1 !important;
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12) !important;
+            outline: none;
+        }
+
+        /* 分页控件样式 */
+        .pagination-btn {
+            transition: all 0.2s;
+            border-radius: 0.5rem;
+        }
+
         .pagination-btn:hover:not(:disabled) {
-            background-color: #3b82f6;
+            background-color: #4f46e5;
+            border-color: #4f46e5;
             color: white;
-            transform: translateY(-1px);
         }
 
         .pagination-btn:disabled {
@@ -79,24 +105,27 @@
 
         .page-number {
             transition: all 0.2s;
+            border-radius: 0.5rem;
         }
 
         .page-number:hover {
-            background-color: #dbeafe;
+            background-color: #eef2ff;
         }
 
         .page-number.active {
-            background-color: #3b82f6;
+            background-color: #4f46e5;
+            border-color: #4f46e5 !important;
             color: white;
+            box-shadow: 0 2px 6px rgba(79, 70, 229, 0.35);
         }
 
         /* 表格行悬停效果 */
         .table-row-hover {
-            transition: background-color 0.2s;
+            transition: background-color 0.15s;
         }
 
         .table-row-hover:hover {
-            background-color: #f9fafb;
+            background-color: #f5f7ff;
         }
 
         /* 按钮动画 */
@@ -105,21 +134,37 @@
         }
 
         .action-btn:hover {
-            transform: scale(1.05);
+            transform: translateY(-1px);
         }
 
         /* 搜索框聚焦效果 */
-        .search-input:focus {
-            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+        .search-input {
+            transition: all 0.2s;
+            background-color: #f9fafb;
         }
 
-        /* 执行状态标签样式 */
+        .search-input:focus {
+            background-color: #ffffff;
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+        }
+
+        /* 执行状态标签样式（带状态圆点） */
         .status-badge {
-            display: inline-block;
+            display: inline-flex;
+            align-items: center;
             padding: 0.25rem 0.75rem;
             border-radius: 9999px;
             font-size: 0.75rem;
             font-weight: 600;
+        }
+
+        .status-badge::before {
+            content: '';
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: currentColor;
+            margin-right: 0.4rem;
         }
 
         .status-pass {
@@ -145,13 +190,14 @@
             padding: 1rem;
             background-color: #f9fafb;
             border: 1px solid #e5e7eb;
-            border-radius: 0.5rem;
+            border-radius: 0.75rem;
             transition: all 0.2s;
         }
 
         .step-item:hover {
-            border-color: #3b82f6;
-            box-shadow: 0 2px 4px rgba(59, 130, 246, 0.1);
+            border-color: #a5b4fc;
+            background-color: #ffffff;
+            box-shadow: 0 2px 8px rgba(99, 102, 241, 0.08);
         }
 
         .step-number {
@@ -160,12 +206,13 @@
             justify-content: center;
             width: 2rem;
             height: 2rem;
-            background-color: #3b82f6;
+            background: linear-gradient(135deg, #6366f1, #3b82f6);
             color: white;
             border-radius: 50%;
             font-weight: 600;
             font-size: 0.875rem;
             flex-shrink: 0;
+            box-shadow: 0 2px 6px rgba(99, 102, 241, 0.3);
         }
 
         .step-content {
@@ -190,13 +237,22 @@
         }
 
         .step-delete-btn {
+            color: #9ca3af;
+            padding: 0.5rem;
+            border-radius: 0.5rem;
+            transition: all 0.2s;
+            flex-shrink: 0;
+        }
 
+        .step-delete-btn:hover {
+            color: #dc2626;
+            background-color: #fee2e2;
         }
 
     </style>
 </head>
 
-<body class="bg-gradient-to-br from-gray-50 to-gray-100 font-sans min-h-screen">
+<body class="bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 font-sans min-h-screen">
 <a href="/test_plat/main_view/" title="返回上一级" aria-label="返回上一级" class="fixed top-4 left-4 z-50 inline-flex items-center justify-center w-9 h-9 bg-white border border-gray-300 rounded-full shadow text-gray-700 hover:bg-gray-100" style="position:fixed;top:16px;left:16px;z-index:9999;text-decoration:none;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg></a>
 
 
@@ -204,56 +260,81 @@
     <div class="container mx-auto py-8 px-6 max-w-7xl">
 
         <!-- 页面标题 -->
-        <div class="mb-8">
-            <h1 class="text-3xl font-bold text-gray-800 mb-2">
-                <i class="fas fa-clipboard-check text-blue-600 mr-3"></i>测试用例管理
-            </h1>
-            <p class="text-gray-600">管理和维护接口自动化测试用例</p>
+        <div class="mb-8 flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-4">
+                <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-600 to-blue-600 shadow-lg flex items-center justify-center">
+                    <i class="fas fa-clipboard-check text-white text-2xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-3xl font-bold text-gray-800 leading-tight">测试用例管理</h1>
+                    <p class="text-gray-500 mt-1">管理和维护接口自动化测试用例</p>
+                </div>
+            </div>
+            <div class="bg-white rounded-xl shadow-sm border border-gray-100 px-6 py-3 flex items-center gap-3">
+                <div class="w-10 h-10 rounded-lg bg-indigo-50 flex items-center justify-center">
+                    <i class="fas fa-layer-group text-indigo-600"></i>
+                </div>
+                <div>
+                    <div class="text-xs text-gray-400">用例总数</div>
+                    <div class="text-xl font-bold text-gray-800"><span id="total_cases_count">0</span></div>
+                </div>
+            </div>
         </div>
 
         <!-- 操作按钮区域 -->
-        <div class="mb-6 flex justify-between items-center bg-white p-4 rounded-lg shadow-sm">
-            <button id="create_case_btn" class="bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white py-2.5 px-6 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-opacity-50 flex items-center gap-2 action-btn shadow-md">
+        <div class="mb-6 flex flex-wrap items-center gap-3 bg-white p-5 rounded-xl shadow-sm border border-gray-100">
+            <button id="create_case_btn" class="bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white py-2.5 px-6 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-opacity-50 flex items-center gap-2 action-btn shadow-md font-medium">
                 <i class="fas fa-plus-circle"></i> 创建用例
             </button>
 
-            <button onclick="window.location.href='/test_case/ai_complete/'" class="bg-gradient-to-r from-purple-500 to-purple-600 hover:from-purple-600 hover:to-purple-700 text-white py-2.5 px-6 rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-opacity-50 flex items-center gap-2 action-btn shadow-md">
-                <i class="fas fa-magic"></i> AI 生成用例
+            <button onclick="window.location.href='/test_case/ai_complete/'" class="bg-white border border-purple-200 text-purple-600 hover:bg-purple-50 hover:border-purple-300 py-2.5 px-6 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-400 focus:ring-opacity-40 flex items-center gap-2 action-btn font-medium">
+                <i class="fas fa-wand-magic-sparkles"></i> AI 生成用例
             </button>
 
-            <button onclick="window.location.href='/test_case/batch_import/'" class="bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 text-white py-2.5 px-6 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-opacity-50 flex items-center gap-2 action-btn shadow-md">
-                <i class="fas fa-file-import"></i> 批量导入用例（已经写好的文件）
+            <button onclick="window.location.href='/test_case/batch_import/'" class="bg-white border border-emerald-200 text-emerald-600 hover:bg-emerald-50 hover:border-emerald-300 py-2.5 px-6 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:ring-opacity-40 flex items-center gap-2 action-btn font-medium">
+                <i class="fas fa-file-import"></i> 批量导入用例
             </button>
 
-            <div class="text-sm text-gray-600">
-                <i class="fas fa-info-circle mr-1"></i>
-                共 <span id="total_cases_count" class="font-semibold text-blue-600">0</span> 个用例
-            </div>
+            <button onclick="window.location.href='/test_case/coverage_eval/'" class="bg-white border border-sky-200 text-sky-600 hover:bg-sky-50 hover:border-sky-300 py-2.5 px-6 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-opacity-40 flex items-center gap-2 action-btn font-medium">
+                <i class="fas fa-magnifying-glass-chart"></i> 代码覆盖率分析
+            </button>
+
+            <span class="ml-auto text-xs text-gray-400 hidden md:inline"><i class="fas fa-circle-info mr-1"></i>支持手工创建、AI 生成与文件批量导入</span>
         </div>
 
         <!-- 查询条件区域 -->
-        <div class="bg-white p-6 rounded-lg shadow-md mb-6">
-            <div class="flex items-center mb-4">
-                <i class="fas fa-search text-gray-500 mr-2"></i>
-                <h2 class="text-lg font-semibold text-gray-800">查询条件</h2>
+        <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 mb-6">
+            <div class="flex items-center mb-5">
+                <div class="w-8 h-8 rounded-lg bg-indigo-50 flex items-center justify-center mr-2.5">
+                    <i class="fas fa-filter text-indigo-600 text-sm"></i>
+                </div>
+                <h2 class="text-lg font-bold text-gray-800">查询条件</h2>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
                 <div>
-                    <label for="query_name" class="block text-sm font-medium text-gray-700 mb-1">用例名称</label>
-                    <input type="text" id="query_name" placeholder="输入用例名称" class="search-input w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                    <label for="query_id" class="block text-xs font-semibold text-gray-500 mb-1.5">用例ID</label>
+                    <input type="number" id="query_id" min="1" placeholder="输入用例ID" class="search-input w-full px-3.5 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm">
                 </div>
                 <div>
-                    <label for="query_hoster" class="block text-sm font-medium text-gray-700 mb-1">作者</label>
-                    <input type="text" id="query_hoster" placeholder="输入作者名称" class="search-input w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                    <label for="query_name" class="block text-xs font-semibold text-gray-500 mb-1.5">用例名称</label>
+                    <input type="text" id="query_name" placeholder="输入用例名称" class="search-input w-full px-3.5 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm">
                 </div>
                 <div>
-                    <label for="query_tag" class="block text-sm font-medium text-gray-700 mb-1">标签</label>
-                    <input type="text" id="query_tag" placeholder="输入标签" class="search-input w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                    <label for="query_hoster" class="block text-xs font-semibold text-gray-500 mb-1.5">作者</label>
+                    <select id="query_hoster" class="search-input w-full px-3.5 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm">
+                        <option value="">全部</option>
+                    </select>
                 </div>
                 <div>
-                    <label for="query_status" class="block text-sm font-medium text-gray-700 mb-1">执行状态</label>
-                    <select id="query_status" class="search-input w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                    <label for="query_tag" class="block text-xs font-semibold text-gray-500 mb-1.5">标签</label>
+                    <select id="query_tag" class="search-input w-full px-3.5 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm">
+                        <option value="">全部</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="query_status" class="block text-xs font-semibold text-gray-500 mb-1.5">执行状态</label>
+                    <select id="query_status" class="search-input w-full px-3.5 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm">
                         <option value="">全部</option>
                         <option value="通过">通过</option>
                         <option value="不通过">不通过</option>
@@ -262,36 +343,54 @@
                 </div>
             </div>
 
-            <div class="mt-4 flex justify-end">
-                <button id="reset_query_btn" class="bg-gray-500 hover:bg-gray-600 text-white py-2 px-6 rounded-md focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-opacity-50 mr-2 action-btn">
-                    <i class="fas fa-redo mr-1"></i> 重置
+            <div class="mt-5 pt-4 border-t border-gray-100 flex justify-end gap-2">
+                <button id="reset_query_btn" class="bg-white border border-gray-200 text-gray-600 hover:bg-gray-50 hover:border-gray-300 py-2 px-5 rounded-lg focus:outline-none focus:ring-2 focus:ring-gray-400 focus:ring-opacity-40 action-btn text-sm font-medium">
+                    <i class="fas fa-rotate-left mr-1.5"></i> 重置
                 </button>
-                <button id="query_case_btn" class="bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white py-2 px-6 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-opacity-50 action-btn shadow-md">
-                    <i class="fas fa-search mr-1"></i> 查询
+                <button id="query_case_btn" class="bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white py-2 px-6 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-opacity-50 action-btn shadow-md text-sm font-medium">
+                    <i class="fas fa-search mr-1.5"></i> 查询
+                </button>
+                <button id="export_case_btn" class="bg-white border border-emerald-200 text-emerald-600 hover:bg-emerald-50 hover:border-emerald-300 py-2 px-5 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:ring-opacity-40 action-btn text-sm font-medium">
+                    <i class="fas fa-file-excel mr-1.5"></i> 导出
                 </button>
             </div>
         </div>
 
         <!-- 用例列表区域 -->
-        <div class="bg-white rounded-lg shadow-md overflow-hidden">
+        <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+            <div class="px-6 py-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center">
+                    <div class="w-8 h-8 rounded-lg bg-indigo-50 flex items-center justify-center mr-2.5">
+                        <i class="fas fa-table-list text-indigo-600 text-sm"></i>
+                    </div>
+                    <h2 class="text-lg font-bold text-gray-800">用例列表</h2>
+                </div>
+                <div class="flex items-center gap-4 text-xs text-gray-400">
+                    <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>通过</span>
+                    <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-amber-400"></span>待执行</span>
+                    <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-red-500"></span>不通过</span>
+                </div>
+            </div>
             <div class="overflow-x-auto">
-                <table class="min-w-full divide-y divide-gray-200">
-                    <thead class="bg-gradient-to-r from-gray-50 to-gray-100">
+                <table class="min-w-full">
+                    <thead class="bg-gray-50 border-b border-gray-100">
                         <tr>
-                            <th class="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">ID</th>
-                            <th class="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">用例名称</th>
-                            <th class="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">作者</th>
-                            <th class="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">标签</th>
-                            <th class="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">执行状态</th>
-                            <th class="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">更新时间</th>
-                            <th class="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">操作</th>
+                            <th class="px-6 py-3.5 text-left text-xs font-semibold text-gray-500 tracking-wider">ID</th>
+                            <th class="px-6 py-3.5 text-left text-xs font-semibold text-gray-500 tracking-wider">用例名称</th>
+                            <th class="px-6 py-3.5 text-left text-xs font-semibold text-gray-500 tracking-wider">作者</th>
+                            <th class="px-6 py-3.5 text-left text-xs font-semibold text-gray-500 tracking-wider">标签</th>
+                            <th class="px-6 py-3.5 text-left text-xs font-semibold text-gray-500 tracking-wider">执行状态</th>
+                            <th class="px-6 py-3.5 text-left text-xs font-semibold text-gray-500 tracking-wider">更新时间</th>
+                            <th class="px-6 py-3.5 text-left text-xs font-semibold text-gray-500 tracking-wider">操作</th>
                         </tr>
                     </thead>
-                    <tbody id="case_list_body" class="bg-white divide-y divide-gray-200">
+                    <tbody id="case_list_body" class="bg-white divide-y divide-gray-100">
                         <tr>
-                            <td colspan="7" class="px-6 py-8 text-center text-gray-500">
-                                <i class="fas fa-inbox text-4xl mb-2 text-gray-300"></i>
-                                <p>暂无数据，请点击查询或创建用例</p>
+                            <td colspan="7" class="px-6 py-14 text-center">
+                                <div class="w-16 h-16 mx-auto rounded-full bg-gray-50 flex items-center justify-center mb-3">
+                                    <i class="fas fa-inbox text-3xl text-gray-300"></i>
+                                </div>
+                                <p class="text-gray-400 text-sm">暂无数据，请点击查询或创建用例</p>
                             </td>
                         </tr>
                     </tbody>
@@ -299,17 +398,17 @@
             </div>
 
             <!-- 分页控件 -->
-            <div id="case_pagination_controls" class="hidden border-t border-gray-200 px-6 py-4 bg-gray-50">
-                <div class="flex items-center justify-between">
+            <div id="case_pagination_controls" class="hidden border-t border-gray-100 px-6 py-4 bg-gray-50">
+                <div class="flex flex-wrap items-center justify-between gap-3">
                     <div class="flex items-center space-x-4">
-                        <span class="text-sm text-gray-700">
-                            共 <span id="case_total_count" class="font-semibold text-blue-600">0</span> 条记录
+                        <span class="text-sm text-gray-500">
+                            共 <span id="case_total_count" class="font-semibold text-indigo-600">0</span> 条记录
                         </span>
-                        <span class="text-sm text-gray-700">
-                            第 <span id="case_current_page" class="font-semibold text-blue-600">1</span> / <span id="case_total_pages" class="font-semibold text-blue-600">1</span> 页
+                        <span class="text-sm text-gray-500">
+                            第 <span id="case_current_page" class="font-semibold text-indigo-600">1</span> / <span id="case_total_pages" class="font-semibold text-indigo-600">1</span> 页
                         </span>
 
-                        <select id="case_page_size_select" class="border border-gray-300 rounded-md px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <select id="case_page_size_select" class="border border-gray-200 rounded-lg px-3 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
                             <option value="5">5条/页</option>
                             <option value="10" selected>10条/页</option>
                             <option value="20">20条/页</option>
@@ -318,26 +417,26 @@
                     </div>
 
                     <div class="flex items-center space-x-2">
-                        <button id="case_first_page" class="pagination-btn px-3 py-1.5 border border-gray-300 rounded text-sm bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed">
+                        <button id="case_first_page" class="pagination-btn px-3 py-1.5 border border-gray-200 text-sm bg-white text-gray-600 disabled:opacity-50 disabled:cursor-not-allowed">
                             <i class="fas fa-angle-double-left"></i> 首页
                         </button>
-                        <button id="case_prev_page" class="pagination-btn px-3 py-1.5 border border-gray-300 rounded text-sm bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed">
+                        <button id="case_prev_page" class="pagination-btn px-3 py-1.5 border border-gray-200 text-sm bg-white text-gray-600 disabled:opacity-50 disabled:cursor-not-allowed">
                             <i class="fas fa-angle-left"></i> 上一页
                         </button>
 
                         <div id="case_page_numbers" class="flex space-x-1"></div>
 
-                        <button id="case_next_page" class="pagination-btn px-3 py-1.5 border border-gray-300 rounded text-sm bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed">
+                        <button id="case_next_page" class="pagination-btn px-3 py-1.5 border border-gray-200 text-sm bg-white text-gray-600 disabled:opacity-50 disabled:cursor-not-allowed">
                             下一页 <i class="fas fa-angle-right"></i>
                         </button>
-                        <button id="case_last_page" class="pagination-btn px-3 py-1.5 border border-gray-300 rounded text-sm bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed">
+                        <button id="case_last_page" class="pagination-btn px-3 py-1.5 border border-gray-200 text-sm bg-white text-gray-600 disabled:opacity-50 disabled:cursor-not-allowed">
                             末页 <i class="fas fa-angle-double-right"></i>
                         </button>
 
                         <div class="flex items-center space-x-2 ml-3">
-                            <span class="text-sm text-gray-600">跳至</span>
-                            <input type="number" id="case_jump_page_input" min="1" class="w-16 border border-gray-300 rounded px-2 py-1.5 text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-500">
-                            <button id="case_jump_page_btn" class="px-3 py-1.5 bg-blue-500 text-white rounded text-sm hover:bg-blue-600 transition">
+                            <span class="text-sm text-gray-500">跳至</span>
+                            <input type="number" id="case_jump_page_input" min="1" class="w-16 border border-gray-200 rounded-lg px-2 py-1.5 text-sm text-center bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <button id="case_jump_page_btn" class="px-3.5 py-1.5 bg-indigo-600 text-white rounded-lg text-sm hover:bg-indigo-700 transition font-medium">
                                 GO
                             </button>
                         </div>
@@ -352,7 +451,9 @@
         <div class="bottom-sheet-content">
             <span class="bottom-sheet-close">&times;</span>
             <div class="flex items-center mb-6">
-                <i class="fas fa-plus-circle text-blue-600 text-2xl mr-3"></i>
+                <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-600 to-blue-600 shadow flex items-center justify-center mr-3">
+                    <i class="fas fa-plus-circle text-white text-lg"></i>
+                </div>
                 <h2 class="text-2xl font-bold text-gray-800">创建测试用例</h2>
             </div>
 
@@ -403,7 +504,7 @@
                     </div>
 
                     <!-- 添加步骤按钮 -->
-                    <button type="button" id="add_create_step_btn" class="mt-3 w-full py-2 border-2 border-dashed border-blue-300 text-blue-600 rounded-md hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-500 transition">
+                    <button type="button" id="add_create_step_btn" class="mt-3 w-full py-2.5 border-2 border-dashed border-indigo-200 text-indigo-600 rounded-lg hover:bg-indigo-50 hover:border-indigo-300 focus:outline-none focus:ring-2 focus:ring-indigo-400 transition text-sm font-medium">
                         <i class="fas fa-plus-circle mr-1"></i> 添加步骤
                     </button>
 
@@ -429,11 +530,11 @@
                     <p class="text-xs text-gray-500 mt-1">请输入JSON格式的键值对，例如：{"1.0版本": "通过", "2.0版本": "不通过"}</p>
                 </div>
 
-                <div class="flex justify-end gap-3 pt-4 border-t border-gray-200">
-                    <button type="button" id="cancel_create_case" class="px-6 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-gray-500 action-btn">
+                <div class="flex justify-end gap-3 pt-4 border-t border-gray-100">
+                    <button type="button" id="cancel_create_case" class="px-6 py-2.5 border border-gray-200 rounded-lg text-gray-600 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-gray-400 focus:ring-opacity-40 action-btn text-sm font-medium">
                         <i class="fas fa-times mr-1"></i> 取消
                     </button>
-                    <button type="submit" class="px-6 py-2 bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 action-btn shadow-md">
+                    <button type="submit" class="px-6 py-2.5 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 action-btn shadow-md text-sm font-medium">
                         <i class="fas fa-save mr-1"></i> 保存
                     </button>
                 </div>
@@ -446,7 +547,9 @@
         <div class="bottom-sheet-content">
             <span class="bottom-sheet-close">&times;</span>
             <div class="flex items-center mb-6">
-                <i class="fas fa-edit text-blue-600 text-2xl mr-3"></i>
+                <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-600 to-blue-600 shadow flex items-center justify-center mr-3">
+                    <i class="fas fa-pen-to-square text-white text-lg"></i>
+                </div>
                 <h2 class="text-2xl font-bold text-gray-800">编辑测试用例</h2>
             </div>
 
@@ -499,7 +602,7 @@
                     </div>
 
                     <!-- 添加步骤按钮 -->
-                    <button type="button" id="add_edit_step_btn" class="mt-3 w-full py-2 border-2 border-dashed border-blue-300 text-blue-600 rounded-md hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-500 transition">
+                    <button type="button" id="add_edit_step_btn" class="mt-3 w-full py-2.5 border-2 border-dashed border-indigo-200 text-indigo-600 rounded-lg hover:bg-indigo-50 hover:border-indigo-300 focus:outline-none focus:ring-2 focus:ring-indigo-400 transition text-sm font-medium">
                         <i class="fas fa-plus-circle mr-1"></i> 添加步骤
                     </button>
 
@@ -524,11 +627,11 @@
                     <p class="text-xs text-gray-500 mt-1">请输入JSON格式的键值对</p>
                 </div>
 
-                <div class="flex justify-end gap-3 pt-4 border-t border-gray-200">
-                    <button type="button" id="cancel_edit_case" class="px-6 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-gray-500 action-btn">
+                <div class="flex justify-end gap-3 pt-4 border-t border-gray-100">
+                    <button type="button" id="cancel_edit_case" class="px-6 py-2.5 border border-gray-200 rounded-lg text-gray-600 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-gray-400 focus:ring-opacity-40 action-btn text-sm font-medium">
                         <i class="fas fa-times mr-1"></i> 取消
                     </button>
-                    <button type="submit" class="px-6 py-2 bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 action-btn shadow-md">
+                    <button type="submit" class="px-6 py-2.5 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 action-btn shadow-md text-sm font-medium">
                         <i class="fas fa-save mr-1"></i> 保存
                     </button>
                 </div>
@@ -673,8 +776,28 @@ $(document).ready(function () {
         performQuery();
     });
 
+    // 导出按钮点击事件：导出当前查询结果为Excel表格，无结果时弹提示
+    $("#export_case_btn").click(function () {
+        if (!totalCount || totalCount === 0) {
+            alert("当前没有查询结果，无法导出");
+            return;
+        }
+        var params = {
+            query_case_id: $("#query_id").val().trim(),
+            name: $("#query_name").val(),
+            hoster_name: $("#query_hoster").val(),
+            tag: $("#query_tag").val(),
+            status: $("#query_status").val()
+        };
+        var query = Object.keys(params).map(function (k) {
+            return k + "=" + encodeURIComponent(params[k] || "");
+        }).join("&");
+        window.location.href = baseUrl + "export?" + query;
+    });
+
     // 重置查询条件
     $("#reset_query_btn").click(function () {
+        $("#query_id").val("");
         $("#query_name").val("");
         $("#query_hoster").val("");
         $("#query_tag").val("");
@@ -931,7 +1054,37 @@ $(document).ready(function () {
             $(event.target).css("display", "none");
         }
     });
+
+    // 页面加载时即填充作者/标签下拉选项（不依赖查询结果）
+    refreshQueryFilterOptions();
 });
+
+// 刷新作者/标签下拉选项（后端返回全量去重列表，保留已选值）
+function refreshQueryFilterOptions() {
+    $.ajax({
+        url: baseUrl + "filter_options",
+        type: "GET",
+        success: function (response) {
+            if (response.status !== 'success' || !response.data) return;
+            var filters = [
+                { id: "#query_hoster", values: response.data.hosters || [] },
+                { id: "#query_tag", values: response.data.tags || [] }
+            ];
+            filters.forEach(function (f) {
+                var select = $(f.id);
+                var selected = select.val() || "";
+                select.empty().append($('<option value="">全部</option>'));
+                f.values.forEach(function (v) {
+                    select.append($("<option></option>").attr("value", v).text(v));
+                });
+                if (selected && f.values.indexOf(selected) !== -1) select.val(selected);
+            });
+        },
+        error: function (xhr, status, error) {
+            console.error("刷新筛选选项失败:", error);
+        }
+    });
+}
 
 // 执行查询的核心函数
 function performQuery() {
@@ -947,9 +1100,11 @@ function performQuery() {
         data: JSON.stringify({
             page: currentPage,
             page_size: pageSize,
+            query_case_id: $("#query_id").val().trim(),
             name: queryName,
             hoster_name: queryHoster,
-            tag: queryTag
+            tag: queryTag,
+            status: queryStatus
         }),
         beforeSend: function(xhr, settings) {
             var csrfToken = document.querySelector('[name=csrfmiddlewaretoken]')?.value;
@@ -972,6 +1127,9 @@ function performQuery() {
                     currentPage = totalPage;
                 }
 
+                // 刷新作者/标签下拉选项
+                refreshQueryFilterOptions();
+
                 // 渲染列表
                 renderCaseList(pageData);
 
@@ -985,6 +1143,10 @@ function performQuery() {
         error: function (xhr, status, error) {
             console.error("查询失败:", error);
             alert("查询失败：" + (xhr.responseJSON?.message || error));
+        },
+        complete: function () {
+            // 无论有无结果或是否失败，都保证下拉选项可用
+            refreshQueryFilterOptions();
         }
     });
 }
@@ -995,33 +1157,44 @@ function renderCaseList(data) {
     tbody.empty();
 
     if (data.length === 0) {
-        tbody.append('<tr><td colspan="7" class="px-6 py-8 text-center text-gray-500">' +
-            '<i class="fas fa-inbox text-4xl mb-2 text-gray-300"></i>' +
-            '<p>没有找到匹配的用例</p></td></tr>');
+        tbody.append('<tr><td colspan="7" class="px-6 py-14 text-center">' +
+            '<div class="w-16 h-16 mx-auto rounded-full bg-gray-50 flex items-center justify-center mb-3">' +
+            '<i class="fas fa-inbox text-3xl text-gray-300"></i></div>' +
+            '<p class="text-gray-400 text-sm">没有找到匹配的用例</p></td></tr>');
         return;
     }
 
     $.each(data, function(index, item) {
         var row = $('<tr class="table-row-hover"></tr>');
+        var name = escapeHtml(item.name || '');
+        var hoster = escapeHtml(item.hoster_name || '');
+        var tag = escapeHtml(item.case_tag || '');
 
         // ID
-        row.append('<td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">' + (item.case_id || '') + '</td>');
+        row.append('<td class="px-6 py-3.5 whitespace-nowrap"><span class="font-mono text-xs text-gray-400">#' + (item.case_id || '') + '</span></td>');
 
         // 用例名称
-        row.append('<td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">' + (item.name || '') + '</td>');
+        row.append('<td class="px-6 py-3.5 whitespace-nowrap text-sm font-medium text-gray-800">' + name + '</td>');
 
-        // 作者
-        row.append('<td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">' + (item.hoster_name || '') + '</td>');
+        // 作者（头像 + 名称）
+        var hosterHtml = '<span class="text-gray-300">-</span>';
+        if (hoster) {
+            var avatar = hoster.charAt(0).toUpperCase();
+            hosterHtml = '<span class="inline-flex items-center gap-2">' +
+                '<span class="w-6 h-6 rounded-full bg-indigo-100 text-indigo-600 text-xs font-semibold flex items-center justify-center">' + avatar + '</span>' +
+                '<span class="text-gray-600">' + hoster + '</span></span>';
+        }
+        row.append('<td class="px-6 py-3.5 whitespace-nowrap text-sm">' + hosterHtml + '</td>');
 
         // 标签
-        var tagHtml = item.case_tag ?
-            '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">' +
-            '<i class="fas fa-tag mr-1"></i>' + item.case_tag + '</span>' :
-            '<span class="text-gray-400">-</span>';
-        row.append('<td class="px-6 py-4 whitespace-nowrap text-sm">' + tagHtml + '</td>');
+        var tagHtml = tag ?
+            '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-600 border border-indigo-100">' +
+            '<i class="fas fa-tag mr-1"></i>' + tag + '</span>' :
+            '<span class="text-gray-300">-</span>';
+        row.append('<td class="px-6 py-3.5 whitespace-nowrap text-sm">' + tagHtml + '</td>');
 
         // 执行状态（显示第一个状态）
-        var statusHtml = '<span class="text-gray-400">-</span>';
+        var statusHtml = '<span class="text-gray-300">-</span>';
         if (item.exec_status && Object.keys(item.exec_status).length > 0) {
             var firstValue = Object.values(item.exec_status)[0];
             var statusClass = 'status-pending';
@@ -1030,18 +1203,18 @@ function renderCaseList(data) {
             } else if (firstValue === '不通过') {
                 statusClass = 'status-fail';
             }
-            statusHtml = '<span class="status-badge ' + statusClass + '">' + firstValue + '</span>';
+            statusHtml = '<span class="status-badge ' + statusClass + '">' + escapeHtml(String(firstValue)) + '</span>';
         }
-        row.append('<td class="px-6 py-4 whitespace-nowrap text-sm">' + statusHtml + '</td>');
+        row.append('<td class="px-6 py-3.5 whitespace-nowrap text-sm">' + statusHtml + '</td>');
 
         // 更新时间
-        row.append('<td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">' + (item.update_time || '') + '</td>');
+        row.append('<td class="px-6 py-3.5 whitespace-nowrap font-mono text-xs text-gray-400">' + escapeHtml(item.update_time || '') + '</td>');
 
         // 操作按钮
-        var actions = '<td class="px-6 py-4 whitespace-nowrap text-sm font-medium">' +
-            '<button class="edit-btn action-btn bg-blue-500 hover:bg-blue-600 text-white py-1.5 px-4 rounded text-xs mr-2" data-case-id="' + item.case_id + '">' +
-            '<i class="fas fa-edit mr-1"></i>编辑</button>' +
-            '<button class="delete-btn action-btn bg-red-500 hover:bg-red-600 text-white py-1.5 px-4 rounded text-xs" data-case-id="' + item.case_id + '">' +
+        var actions = '<td class="px-6 py-3.5 whitespace-nowrap text-sm font-medium">' +
+            '<button class="edit-btn action-btn text-indigo-600 hover:bg-indigo-50 border border-transparent hover:border-indigo-200 py-1.5 px-3 rounded-lg text-xs mr-1.5" data-case-id="' + item.case_id + '">' +
+            '<i class="fas fa-pen-to-square mr-1"></i>编辑</button>' +
+            '<button class="delete-btn action-btn text-red-500 hover:bg-red-50 border border-transparent hover:border-red-200 py-1.5 px-3 rounded-lg text-xs" data-case-id="' + item.case_id + '">' +
             '<i class="fas fa-trash-alt mr-1"></i>删除</button></td>';
         row.append(actions);
 
@@ -1115,11 +1288,11 @@ function updatePageNumbers(currentPage, totalPages) {
 
 // 创建页码按钮
 function createPageButton(pageNum, isActive) {
-    var classes = "page-number px-3 py-1.5 border rounded text-sm cursor-pointer ";
+    var classes = "page-number px-3 py-1.5 border rounded-lg text-sm cursor-pointer ";
     if (isActive) {
-        classes += "active border-blue-500";
+        classes += "active border-indigo-600";
     } else {
-        classes += "border-gray-300 bg-white";
+        classes += "border-gray-200 bg-white text-gray-600";
     }
 
     var button = $('<button class="' + classes + '" data-page="' + pageNum + '">' + pageNum + '</button>');
