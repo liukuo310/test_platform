@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>代码覆盖率分析</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" rel="stylesheet">
+    <style>
+        .loading-spinner { animation: spin 1s linear infinite; }
+        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        .fade-in { animation: fadeIn 0.5s ease-in; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .coverage-bar { transition: width 0.6s ease; }
+        .drop-zone.dragover { border-color: #4f46e5; background: #eef2ff; }
+    </style>
+</head>
+
+<body class="bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 font-sans min-h-screen">
+<a href="/test_case/case_main/" title="返回上一级" aria-label="返回上一级" class="fixed top-4 left-4 z-50 inline-flex items-center justify-center w-9 h-9 bg-white border border-gray-300 rounded-full shadow text-gray-700 hover:bg-gray-100" style="position:fixed;top:16px;left:16px;z-index:9999;text-decoration:none;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg></a>
+
+<div class="w-full py-8 px-6">
+
+    <!-- 页面标题 -->
+    <div class="mb-8">
+        <h1 class="text-3xl font-bold text-gray-800 mb-2">
+            <i class="fas fa-magnifying-glass-chart text-indigo-600 mr-3"></i>代码覆盖率分析
+        </h1>
+        <p class="text-gray-600">上传测试用例表格并填写代码 PR 地址，AI 评估用例对 PR 内代码变更的覆盖程度（静态评估，不运行代码）</p>
+    </div>
+
+    <!-- 错误提示 -->
+    <div id="error_message" class="hidden mb-6 bg-red-50 border border-red-300 text-red-700 px-5 py-4 rounded-lg fade-in">
+        <i class="fas fa-exclamation-circle mr-2"></i><span id="error_text"></span>
+    </div>
+
+    <!-- 分析配置 -->
+    <div class="bg-white rounded-xl shadow-lg p-8 mb-6">
+        <div class="flex items-center mb-6">
+            <i class="fas fa-sliders text-indigo-600 text-2xl mr-3"></i>
+            <h2 class="text-2xl font-bold text-gray-800">分析配置</h2>
+        </div>
+
+        <!-- 用例表格上传 -->
+        <div class="mb-6">
+            <label class="block text-sm font-medium text-gray-700 mb-2">
+                <span class="text-red-500 mr-1">*</span><i class="fas fa-file-excel text-emerald-600 mr-1"></i>上传测试用例表格
+            </label>
+            <div id="drop_zone" class="drop-zone border-2 border-dashed border-gray-300 rounded-xl px-6 py-8 text-center cursor-pointer transition-all duration-200 hover:border-indigo-400 hover:bg-indigo-50/40">
+                <i class="fas fa-cloud-arrow-up text-3xl text-indigo-400 mb-3"></i>
+                <p class="text-gray-600 text-sm mb-1" id="drop_hint">点击选择，或把表格文件拖到这里</p>
+                <p class="text-xs text-gray-400">支持 .xlsx 格式，即用例管理页面「导出」生成的表格</p>
+            </div>
+            <input type="file" id="case_file_input" accept=".xlsx,.xlsm" class="hidden">
+            <div id="file_info" class="hidden mt-3 flex items-center gap-3 bg-emerald-50 border border-emerald-200 rounded-lg px-4 py-3">
+                <i class="fas fa-file-circle-check text-emerald-600 text-xl"></i>
+                <div class="flex-1 min-w-0">
+                    <div id="file_name" class="text-sm font-medium text-gray-700 truncate"></div>
+                    <div id="file_size" class="text-xs text-gray-500"></div>
+                </div>
+                <button type="button" id="remove_file_btn" class="px-3 py-1.5 text-xs bg-white border border-gray-300 hover:bg-red-50 hover:text-red-600 hover:border-red-300 text-gray-500 rounded-lg transition-all duration-200">
+                    <i class="fas fa-trash-alt mr-1"></i>移除
+                </button>
+            </div>
+            <p class="text-xs text-gray-500 mt-2">
+                <i class="fas fa-info-circle mr-1"></i>在测试用例管理页设置查询条件后点「导出」，把导出的表格上传即可；表格中所有用例都会参与评估
+            </p>
+        </div>
+
+        <!-- PR 地址 -->
+        <div class="mb-6">
+            <label class="block text-sm font-medium text-gray-700 mb-2">
+                <span class="text-red-500 mr-1">*</span><i class="fas fa-code-branch text-indigo-600 mr-1"></i>代码 PR 地址
+                <span class="text-xs font-normal text-gray-400 ml-1">（前端 / 后端各可填多个，两类至少填一个）</span>
+            </label>
+
+            <div class="mb-4">
+                <div class="text-xs font-medium text-gray-500 mb-2"><i class="fas fa-desktop text-sky-500 mr-1"></i>前端 PR</div>
+                <div id="frontend_pr_list" class="space-y-3"></div>
+                <button type="button" id="add_frontend_pr_btn" class="mt-3 px-4 py-2 bg-white border border-sky-300 hover:bg-sky-50 text-sky-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 transition-all duration-200 flex items-center gap-2 text-sm">
+                    <i class="fas fa-plus"></i> 添加前端 PR 地址
+                </button>
+            </div>
+
+            <div>
+                <div class="text-xs font-medium text-gray-500 mb-2"><i class="fas fa-server text-violet-500 mr-1"></i>后端 PR</div>
+                <div id="backend_pr_list" class="space-y-3"></div>
+                <button type="button" id="add_backend_pr_btn" class="mt-3 px-4 py-2 bg-white border border-violet-300 hover:bg-violet-50 text-violet-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500 transition-all duration-200 flex items-center gap-2 text-sm">
+                    <i class="fas fa-plus"></i> 添加后端 PR 地址
+                </button>
+            </div>
+
+            <p class="text-xs text-gray-500 mt-3">
+                <i class="fas fa-info-circle mr-1"></i>支持 GitHub / Gitee 公开仓库的 Pull Request 链接（每类最多 {{ max_pr_urls }} 个）。系统只做静态分析：读取 PR 的文本变更与用例做语义比对，不会拉取代码仓库、也不会运行任何代码
+            </p>
+        </div>
+
+        <!-- 模型选择 -->
+        <div class="mb-6">
+            <label for="model_select" class="block text-sm font-medium text-gray-700 mb-2">
+                <i class="fas fa-microchip text-indigo-600 mr-1"></i>选择模型
+            </label>
+            <select id="model_select" class="w-full md:w-1/2 px-4 py-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-base bg-white">
+                {% for model in ai_models %}
+                <option value="{{ model.id }}"{% if model.id == 'qwen-plus' %} selected{% endif %}>{{ model.label }}{% if model.provider %} · {{ model.provider }}{% endif %}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <button type="button" id="eval_btn" class="px-8 py-3 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white font-semibold rounded-lg shadow-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all duration-200 flex items-center gap-2">
+            <i class="fas fa-play"></i> <span>开始分析</span>
+        </button>
+    </div>
+
+    <!-- 分析报告 -->
+    <div id="eval_result" class="hidden bg-white rounded-xl shadow-lg p-8 mb-6 fade-in">
+        <div class="flex items-center mb-6">
+            <i class="fas fa-chart-line text-indigo-600 text-2xl mr-3"></i>
+            <h2 class="text-2xl font-bold text-gray-800">分析报告</h2>
+        </div>
+
+        <!-- 总体指标 -->
+        <div class="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
+            <div class="bg-indigo-50 rounded-xl p-5 text-center col-span-2 md:col-span-1">
+                <div class="text-sm text-gray-500 mb-1">用例覆盖度</div>
+                <div id="eval_overall" class="text-4xl font-bold text-indigo-700">0%</div>
+                <div class="w-full bg-gray-200 rounded-full h-2.5 mt-3">
+                    <div id="eval_overall_bar" class="coverage-bar bg-indigo-600 h-2.5 rounded-full" style="width:0%"></div>
+                </div>
+            </div>
+            <div class="bg-gray-50 rounded-xl p-5 text-center">
+                <div class="text-sm text-gray-500 mb-1">变更点总数</div>
+                <div id="eval_total" class="text-3xl font-bold text-gray-700">0</div>
+            </div>
+            <div class="bg-green-50 rounded-xl p-5 text-center">
+                <div class="text-sm text-gray-500 mb-1">完全覆盖</div>
+                <div id="eval_covered" class="text-3xl font-bold text-green-700">0</div>
+            </div>
+            <div class="bg-amber-50 rounded-xl p-5 text-center">
+                <div class="text-sm text-gray-500 mb-1">部分覆盖</div>
+                <div id="eval_partial" class="text-3xl font-bold text-amber-600">0</div>
+            </div>
+            <div class="bg-red-50 rounded-xl p-5 text-center">
+                <div class="text-sm text-gray-500 mb-1">未覆盖</div>
+                <div id="eval_uncovered" class="text-3xl font-bold text-red-600">0</div>
+            </div>
+        </div>
+
+        <!-- 总结 -->
+        <div id="eval_summary" class="bg-blue-50 border border-blue-200 text-gray-700 text-sm rounded-lg px-5 py-4 mb-6 leading-relaxed"></div>
+
+        <!-- 变更点覆盖矩阵 -->
+        <h3 class="text-lg font-bold text-gray-800 mb-3"><i class="fas fa-table-cells text-indigo-600 mr-2"></i>变更点覆盖明细</h3>
+        <div class="overflow-x-auto border border-gray-200 rounded-lg mb-6">
+            <table class="min-w-full text-sm">
+                <thead class="bg-gray-100 text-gray-700">
+                    <tr>
+                        <th class="px-4 py-3 text-left font-semibold">变更文件</th>
+                        <th class="px-4 py-3 text-left font-semibold">变更点</th>
+                        <th class="px-4 py-3 text-left font-semibold">覆盖状态</th>
+                        <th class="px-4 py-3 text-left font-semibold">对应用例</th>
+                        <th class="px-4 py-3 text-left font-semibold">判断依据</th>
+                    </tr>
+                </thead>
+                <tbody id="eval_points_body" class="divide-y divide-gray-100 bg-white"></tbody>
+            </table>
+        </div>
+
+        <!-- 补测建议 -->
+        <div id="eval_suggestions_section" class="hidden mb-6">
+            <h3 class="text-lg font-bold text-gray-800 mb-3"><i class="fas fa-lightbulb text-amber-500 mr-2"></i>补测建议</h3>
+            <div id="eval_suggestions" class="space-y-3"></div>
+        </div>
+
+        <!-- PR 读取失败提示 -->
+        <div id="eval_pr_failed" class="hidden mb-6 bg-orange-50 border border-orange-200 text-orange-700 text-xs rounded-lg px-4 py-3"></div>
+
+        <!-- 口径说明 -->
+        <div id="eval_note" class="bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded-lg px-4 py-3 leading-relaxed"></div>
+    </div>
+</div>
+
+<script>
+    function escapeHtml(str) {
+        return String(str == null ? '' : str)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function showError(msg) {
+        document.getElementById('error_text').textContent = msg;
+        const box = document.getElementById('error_message');
+        box.classList.remove('hidden');
+        clearTimeout(showError._timer);
+        showError._timer = setTimeout(function() { box.classList.add('hidden'); }, 6000);
+        box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function setBtnLoading(btn, loading, loadingText) {
+        if (loading) {
+            btn.disabled = true;
+            btn.dataset.origHtml = btn.innerHTML;
+            btn.classList.add('opacity-60', 'cursor-not-allowed');
+            btn.innerHTML = '<i class="fas fa-spinner loading-spinner"></i> <span>' + escapeHtml(loadingText || '处理中…') + '</span>';
+        } else {
+            btn.disabled = false;
+            btn.classList.remove('opacity-60', 'cursor-not-allowed');
+            if (btn.dataset.origHtml) btn.innerHTML = btn.dataset.origHtml;
+        }
+    }
+
+    // ---------- 用例表格上传 ----------
+    let selectedFile = null;
+    const fileInput = document.getElementById('case_file_input');
+    const dropZone = document.getElementById('drop_zone');
+
+    function formatSize(bytes) {
+        if (!bytes && bytes !== 0) return '';
+        if (bytes < 1024) return bytes + ' B';
+        if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+        return (bytes / 1024 / 1024).toFixed(1) + ' MB';
+    }
+
+    function renderFileInfo() {
+        const info = document.getElementById('file_info');
+        if (!selectedFile) {
+            info.classList.add('hidden');
+            dropZone.classList.remove('hidden');
+            document.getElementById('drop_hint').textContent = '点击选择，或把表格文件拖到这里';
+            return;
+        }
+        document.getElementById('file_name').textContent = selectedFile.name;
+        document.getElementById('file_size').textContent = formatSize(selectedFile.size);
+        info.classList.remove('hidden');
+        dropZone.classList.add('hidden');
+    }
+
+    function acceptFile(file) {
+        if (!file) return;
+        if (!/\.(xlsx|xlsm)$/i.test(file.name)) {
+            showError('只支持 .xlsx / .xlsm 格式，请先在用例管理页用「导出」按钮生成表格');
+            return;
+        }
+        selectedFile = file;
+        renderFileInfo();
+    }
+
+    dropZone.addEventListener('click', function() { fileInput.click(); });
+    fileInput.addEventListener('change', function() {
+        acceptFile(this.files && this.files[0]);
+    });
+    ['dragenter', 'dragover'].forEach(function(ev) {
+        dropZone.addEventListener(ev, function(e) {
+            e.preventDefault();
+            dropZone.classList.add('dragover');
+        });
+    });
+    ['dragleave', 'drop'].forEach(function(ev) {
+        dropZone.addEventListener(ev, function(e) {
+            e.preventDefault();
+            dropZone.classList.remove('dragover');
+        });
+    });
+    dropZone.addEventListener('drop', function(e) {
+        const files = e.dataTransfer && e.dataTransfer.files;
+        acceptFile(files && files[0]);
+    });
+    document.getElementById('remove_file_btn').addEventListener('click', function() {
+        selectedFile = null;
+        fileInput.value = '';
+        renderFileInfo();
+    });
+
+    // ---------- PR 地址输入组 ----------
+    function createUrlGroup(listId, inputClass, placeholder) {
+        const list = document.getElementById(listId);
+
+        function refreshRemoveState() {
+            const inputs = list.querySelectorAll('.' + inputClass);
+            inputs.forEach(function(input) {
+                const btn = input.closest('div').querySelector('.remove-url-btn');
+                btn.disabled = inputs.length <= 1;
+                btn.classList.toggle('opacity-40', btn.disabled);
+                btn.classList.toggle('cursor-not-allowed', btn.disabled);
+            });
+        }
+
+        function addRow(value) {
+            const row = document.createElement('div');
+            row.className = 'flex items-center gap-3';
+            row.innerHTML = `
+                <input type="url" class="${inputClass} flex-1 px-4 py-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-base" placeholder="${placeholder}">
+                <button type="button" class="remove-url-btn px-3 py-3 bg-gray-100 hover:bg-red-100 text-gray-500 hover:text-red-600 rounded-lg focus:outline-none transition-all duration-200" title="删除该地址">
+                    <i class="fas fa-trash-alt"></i>
+                </button>
+            `;
+            row.querySelector('.' + inputClass).value = value || '';
+            row.querySelector('.remove-url-btn').addEventListener('click', function() {
+                row.remove();
+                refreshRemoveState();
+            });
+            list.appendChild(row);
+            return row;
+        }
+
+        function collect() {
+            const urls = [];
+            list.querySelectorAll('.' + inputClass).forEach(function(input) {
+                const val = input.value.trim();
+                if (val && urls.indexOf(val) === -1) urls.push(val);
+            });
+            return urls;
+        }
+
+        addRow();
+        refreshRemoveState();
+        return { addRow: addRow, collect: collect, refresh: refreshRemoveState };
+    }
+
+    const frontendPrGroup = createUrlGroup('frontend_pr_list', 'frontend-pr-input', 'https://github.com/组织/前端仓库/pull/123');
+    document.getElementById('add_frontend_pr_btn').addEventListener('click', function() {
+        const row = frontendPrGroup.addRow();
+        frontendPrGroup.refresh();
+        row.querySelector('.frontend-pr-input').focus();
+    });
+
+    const backendPrGroup = createUrlGroup('backend_pr_list', 'backend-pr-input', 'https://github.com/组织/后端仓库/pull/456');
+    document.getElementById('add_backend_pr_btn').addEventListener('click', function() {
+        const row = backendPrGroup.addRow();
+        backendPrGroup.refresh();
+        row.querySelector('.backend-pr-input').focus();
+    });
+
+    // ---------- 开始分析 ----------
+    document.getElementById('eval_btn').addEventListener('click', async function() {
+        if (!selectedFile) {
+            showError('请先上传测试用例表格文件');
+            return;
+        }
+        const frontendUrls = frontendPrGroup.collect();
+        const backendUrls = backendPrGroup.collect();
+        if (!frontendUrls.length && !backendUrls.length) {
+            showError('前端 PR 与后端 PR 至少填写一个');
+            return;
+        }
+        const btn = this;
+        setBtnLoading(btn, true, 'AI 静态分析中，请稍候…');
+        document.getElementById('eval_result').classList.add('hidden');
+        try {
+            const form = new FormData();
+            form.append('case_file', selectedFile);
+            form.append('frontend_pr_urls', JSON.stringify(frontendUrls));
+            form.append('backend_pr_urls', JSON.stringify(backendUrls));
+            form.append('model_id', document.getElementById('model_select').value);
+            const resp = await fetch('/test_case/evaluate_case_coverage/', {
+                method: 'POST',
+                body: form
+            });
+            const json = await resp.json();
+            if (!resp.ok || json.status === 'failed') {
+                showError(json.message || '分析失败，请稍后重试');
+                return;
+            }
+            renderReport(json.data || {});
+        } catch (e) {
+            showError('请求失败：' + e.message);
+        } finally {
+            setBtnLoading(btn, false);
+        }
+    });
+
+    // ---------- 报告渲染 ----------
+    const STATUS_META = {
+        covered: { text: '完全覆盖', cls: 'bg-green-100 text-green-700' },
+        partial: { text: '部分覆盖', cls: 'bg-amber-100 text-amber-700' },
+        uncovered: { text: '未覆盖', cls: 'bg-red-100 text-red-700' }
+    };
+
+    function renderReport(data) {
+        const overall = Number(data.overall_percent || 0);
+        document.getElementById('eval_overall').textContent = overall.toFixed(1) + '%';
+        document.getElementById('eval_overall_bar').style.width = Math.min(100, Math.max(0, overall)) + '%';
+        document.getElementById('eval_total').textContent = data.total_points || 0;
+        document.getElementById('eval_covered').textContent = data.covered_count || 0;
+        document.getElementById('eval_partial').textContent = data.partial_count || 0;
+        document.getElementById('eval_uncovered').textContent = data.uncovered_count || 0;
+
+        document.getElementById('eval_summary').innerHTML =
+            '<i class="fas fa-clipboard-check text-blue-500 mr-2"></i>' + escapeHtml(data.summary || '（无总结）') +
+            (data.case_count ? '<div class="mt-2 text-xs text-gray-400">本次分析使用表格中的 ' + escapeHtml(data.case_count) + ' 条用例</div>' : '') +
+            (data.pr_scope ? '<div class="mt-1 text-xs text-gray-400">纳入分析的 PR：' + escapeHtml(data.pr_scope) + '</div>' : '') +
+            (data.matched_columns ? '<div class="mt-1 text-xs text-gray-400">表格列匹配：' + escapeHtml(data.matched_columns) + '</div>' : '');
+
+        const tbody = document.getElementById('eval_points_body');
+        tbody.innerHTML = '';
+        (data.change_points || []).forEach(function(p) {
+            const meta = STATUS_META[p.status] || STATUS_META.uncovered;
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td class="px-4 py-2 font-mono text-xs break-all align-top">${escapeHtml(p.file || '')}</td>
+                <td class="px-4 py-2 align-top">${escapeHtml(p.description || '')}</td>
+                <td class="px-4 py-2 align-top"><span class="px-2 py-0.5 rounded-full text-xs whitespace-nowrap ${meta.cls}">${meta.text}</span></td>
+                <td class="px-4 py-2 align-top text-xs">${(p.covered_cases || []).map(escapeHtml).join('<br>') || '<span class="text-gray-300">—</span>'}</td>
+                <td class="px-4 py-2 align-top text-xs text-gray-500">${escapeHtml(p.reason || '')}</td>`;
+            tbody.appendChild(tr);
+        });
+        if (!(data.change_points || []).length) {
+            tbody.innerHTML = '<tr><td colspan="5" class="px-4 py-4 text-center text-gray-400">未识别出变更点</td></tr>';
+        }
+
+        const sugSection = document.getElementById('eval_suggestions_section');
+        const sugBox = document.getElementById('eval_suggestions');
+        sugBox.innerHTML = '';
+        const suggestions = data.suggestions || [];
+        if (suggestions.length) {
+            suggestions.forEach(function(s) {
+                const div = document.createElement('div');
+                div.className = 'border border-amber-200 bg-amber-50 rounded-lg px-4 py-3 text-sm';
+                div.innerHTML = `
+                    <div class="font-medium text-gray-700"><i class="fas fa-wrench text-amber-500 mr-2"></i>${escapeHtml(s.point || '')}</div>
+                    ${s.file ? '<div class="font-mono text-xs text-gray-400 mt-1 break-all">' + escapeHtml(s.file) + '</div>' : ''}
+                    <div class="text-gray-600 text-xs mt-2 leading-relaxed">${escapeHtml(s.suggestion || '')}</div>`;
+                sugBox.appendChild(div);
+            });
+            sugSection.classList.remove('hidden');
+        } else {
+            sugSection.classList.add('hidden');
+        }
+
+        const failedBox = document.getElementById('eval_pr_failed');
+        const failed = data.pr_failed || [];
+        if (failed.length) {
+            failedBox.innerHTML = '<i class="fas fa-triangle-exclamation mr-1"></i>以下 PR 未能读取，分析未包含其变更：' + failed.map(escapeHtml).join('；');
+            failedBox.classList.remove('hidden');
+        } else {
+            failedBox.classList.add('hidden');
+        }
+
+        document.getElementById('eval_note').innerHTML = '<i class="fas fa-info-circle mr-1"></i>' + escapeHtml(data.note || '');
+        document.getElementById('eval_result').classList.remove('hidden');
+        document.getElementById('eval_result').scrollIntoView({ behavior: 'smooth' });
+    }
+</script>
+
+</body>
+
+</html>
