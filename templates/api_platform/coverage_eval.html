@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>代码覆盖率评估</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" rel="stylesheet">
+    <style>
+        .loading-spinner { animation: spin 1s linear infinite; }
+        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        .fade-in { animation: fadeIn 0.5s ease-in; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .coverage-bar { transition: width 0.6s ease; }
+    </style>
+</head>
+
+<body class="bg-gradient-to-br from-purple-50 via-blue-50 to-indigo-50 font-sans min-h-screen">
+    <div class="w-full py-8 px-6">
+
+        <!-- 页面标题 -->
+        <div class="mb-8">
+            <h1 class="text-4xl font-bold text-gray-800 mb-2">
+                <i class="fas fa-magnifying-glass-chart text-indigo-600 mr-3"></i>代码覆盖率评估
+            </h1>
+            <p class="text-gray-600 text-lg">从用例库选择接口用例并填写代码 PR 地址，AI 评估用例对 PR 内代码变更的覆盖程度（静态评估，不运行代码）</p>
+        </div>
+
+        <!-- 错误提示 -->
+        <div id="error_message" class="hidden mb-6 bg-red-50 border border-red-300 text-red-700 px-5 py-4 rounded-lg fade-in">
+            <i class="fas fa-exclamation-circle mr-2"></i><span id="error_text"></span>
+        </div>
+
+        <!-- 评估配置 -->
+        <div class="bg-white rounded-xl shadow-lg p-8 mb-6">
+            <div class="flex items-center mb-6">
+                <i class="fas fa-sliders text-indigo-600 text-2xl mr-3"></i>
+                <h2 class="text-2xl font-bold text-gray-800">评估配置</h2>
+            </div>
+
+            <!-- 接口用例选择 -->
+            <div class="mb-6">
+                <label class="block text-sm font-medium text-gray-700 mb-2">
+                    <span class="text-red-500 mr-1">*</span><i class="fas fa-list-check text-indigo-600 mr-1"></i>选择接口用例
+                </label>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
+                    <select id="filter_tag" class="px-4 py-2.5 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm bg-white">
+                        <option value="">全部标签</option>
+                    </select>
+                    <select id="filter_author" class="px-4 py-2.5 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm bg-white">
+                        <option value="">全部作者</option>
+                    </select>
+                    <select id="filter_module" class="px-4 py-2.5 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm bg-white">
+                        <option value="">全部模块</option>
+                    </select>
+                </div>
+                <div class="flex items-center justify-between mb-2">
+                    <span id="eval_case_count" class="text-sm text-gray-500">已选 0 条用例</span>
+                    <div class="flex items-center gap-2">
+                        <button type="button" id="eval_select_all" class="px-3 py-1.5 text-xs bg-white border border-indigo-300 hover:bg-indigo-50 text-indigo-700 rounded-lg focus:outline-none transition-all duration-200">
+                            <i class="fas fa-check-double mr-1"></i>全选当前列表
+                        </button>
+                        <button type="button" id="eval_refresh_btn" class="px-3 py-1.5 text-xs bg-white border border-gray-300 hover:bg-gray-50 text-gray-600 rounded-lg focus:outline-none transition-all duration-200" title="重新加载用例列表">
+                            <i class="fas fa-rotate-right mr-1"></i>刷新
+                        </button>
+                    </div>
+                </div>
+                <div id="eval_case_list" class="border border-gray-200 rounded-lg max-h-64 overflow-y-auto divide-y divide-gray-100 bg-white">
+                    <div class="px-4 py-6 text-center text-gray-400 text-sm">用例加载中…</div>
+                </div>
+                <p class="text-xs text-gray-500 mt-2">
+                    <i class="fas fa-info-circle mr-1"></i>按标签、作者、模块筛选后勾选参与评估的用例；切换筛选不会丢失已勾选的用例
+                </p>
+            </div>
+
+            <!-- PR 地址 -->
+            <div class="mb-6">
+                <label class="block text-sm font-medium text-gray-700 mb-2">
+                    <span class="text-red-500 mr-1">*</span><i class="fas fa-code-branch text-indigo-600 mr-1"></i>代码 PR 地址（可添加多个）
+                </label>
+                <div id="pr_url_list" class="space-y-3"></div>
+                <button type="button" id="add_pr_btn" class="mt-3 px-4 py-2 bg-white border border-indigo-300 hover:bg-indigo-50 text-indigo-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all duration-200 flex items-center gap-2 text-sm">
+                    <i class="fas fa-plus"></i> 添加 PR 地址
+                </button>
+                <p class="text-xs text-gray-500 mt-2">
+                    <i class="fas fa-info-circle mr-1"></i>支持 GitHub / Gitee 公开仓库的 Pull Request 链接（最多 5 个），系统会读取 PR 的代码变更参与评估
+                </p>
+            </div>
+
+            <!-- 模型选择 -->
+            <div class="mb-6">
+                <label for="model_select" class="block text-sm font-medium text-gray-700 mb-2">
+                    <i class="fas fa-microchip text-indigo-600 mr-1"></i>选择模型
+                </label>
+                <select id="model_select" class="w-full md:w-1/2 px-4 py-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-base bg-white">
+                    {% for model in ai_models %}
+                    <option value="{{ model.id }}"{% if model.id == 'qwen-plus' %} selected{% endif %}>{{ model.label }}{% if model.provider %} · {{ model.provider }}{% endif %}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <button type="button" id="eval_btn" class="px-8 py-3 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white font-semibold rounded-lg shadow-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all duration-200 flex items-center gap-2">
+                <i class="fas fa-play"></i> <span>开始评估</span>
+            </button>
+        </div>
+
+        <!-- 评估报告 -->
+        <div id="eval_result" class="hidden bg-white rounded-xl shadow-lg p-8 mb-6 fade-in">
+            <div class="flex items-center mb-6">
+                <i class="fas fa-chart-line text-indigo-600 text-2xl mr-3"></i>
+                <h2 class="text-2xl font-bold text-gray-800">评估报告</h2>
+            </div>
+
+            <!-- 总体指标 -->
+            <div class="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
+                <div class="bg-indigo-50 rounded-xl p-5 text-center col-span-2 md:col-span-1">
+                    <div class="text-sm text-gray-500 mb-1">用例覆盖度</div>
+                    <div id="eval_overall" class="text-4xl font-bold text-indigo-700">0%</div>
+                    <div class="w-full bg-gray-200 rounded-full h-2.5 mt-3">
+                        <div id="eval_overall_bar" class="coverage-bar bg-indigo-600 h-2.5 rounded-full" style="width:0%"></div>
+                    </div>
+                </div>
+                <div class="bg-gray-50 rounded-xl p-5 text-center">
+                    <div class="text-sm text-gray-500 mb-1">变更点总数</div>
+                    <div id="eval_total" class="text-3xl font-bold text-gray-700">0</div>
+                </div>
+                <div class="bg-green-50 rounded-xl p-5 text-center">
+                    <div class="text-sm text-gray-500 mb-1">完全覆盖</div>
+                    <div id="eval_covered" class="text-3xl font-bold text-green-700">0</div>
+                </div>
+                <div class="bg-amber-50 rounded-xl p-5 text-center">
+                    <div class="text-sm text-gray-500 mb-1">部分覆盖</div>
+                    <div id="eval_partial" class="text-3xl font-bold text-amber-600">0</div>
+                </div>
+                <div class="bg-red-50 rounded-xl p-5 text-center">
+                    <div class="text-sm text-gray-500 mb-1">未覆盖</div>
+                    <div id="eval_uncovered" class="text-3xl font-bold text-red-600">0</div>
+                </div>
+            </div>
+
+            <!-- 总结 -->
+            <div id="eval_summary" class="bg-blue-50 border border-blue-200 text-gray-700 text-sm rounded-lg px-5 py-4 mb-6 leading-relaxed"></div>
+
+            <!-- 变更点覆盖矩阵 -->
+            <h3 class="text-lg font-bold text-gray-800 mb-3"><i class="fas fa-table-cells text-indigo-600 mr-2"></i>变更点覆盖明细</h3>
+            <div class="overflow-x-auto border border-gray-200 rounded-lg mb-6">
+                <table class="min-w-full text-sm">
+                    <thead class="bg-gray-100 text-gray-700">
+                        <tr>
+                            <th class="px-4 py-3 text-left font-semibold">变更文件</th>
+                            <th class="px-4 py-3 text-left font-semibold">变更点</th>
+                            <th class="px-4 py-3 text-left font-semibold">覆盖状态</th>
+                            <th class="px-4 py-3 text-left font-semibold">对应用例</th>
+                            <th class="px-4 py-3 text-left font-semibold">判断依据</th>
+                        </tr>
+                    </thead>
+                    <tbody id="eval_points_body" class="divide-y divide-gray-100 bg-white"></tbody>
+                </table>
+            </div>
+
+            <!-- 补测建议 -->
+            <div id="eval_suggestions_section" class="hidden mb-6">
+                <h3 class="text-lg font-bold text-gray-800 mb-3"><i class="fas fa-lightbulb text-amber-500 mr-2"></i>补测建议</h3>
+                <div id="eval_suggestions" class="space-y-3"></div>
+            </div>
+
+            <!-- PR 读取失败提示 -->
+            <div id="eval_pr_failed" class="hidden mb-6 bg-orange-50 border border-orange-200 text-orange-700 text-xs rounded-lg px-4 py-3"></div>
+
+            <!-- 口径说明 -->
+            <div id="eval_note" class="bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded-lg px-4 py-3 leading-relaxed"></div>
+        </div>
+    </div>
+
+    <script>
+        function escapeHtml(str) {
+            return String(str == null ? '' : str)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+
+        function showError(msg) {
+            document.getElementById('error_text').textContent = msg;
+            const box = document.getElementById('error_message');
+            box.classList.remove('hidden');
+            clearTimeout(showError._timer);
+            showError._timer = setTimeout(function() { box.classList.add('hidden'); }, 5000);
+            box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        function setBtnLoading(btn, loading, loadingText) {
+            const span = btn.querySelector('span');
+            if (loading) {
+                btn.disabled = true;
+                btn.dataset.origHtml = btn.innerHTML;
+                btn.classList.add('opacity-60', 'cursor-not-allowed');
+                btn.innerHTML = '<i class="fas fa-spinner loading-spinner"></i> <span>' + escapeHtml(loadingText || '处理中…') + '</span>';
+            } else {
+                btn.disabled = false;
+                btn.classList.remove('opacity-60', 'cursor-not-allowed');
+                if (btn.dataset.origHtml) btn.innerHTML = btn.dataset.origHtml;
+            }
+        }
+
+        // ---------- PR 地址输入组 ----------
+        function createUrlGroup(listId, inputClass, placeholder) {
+            const list = document.getElementById(listId);
+
+            function refreshRemoveState() {
+                const inputs = list.querySelectorAll('.' + inputClass);
+                inputs.forEach(function(input) {
+                    const btn = input.closest('div').querySelector('.remove-url-btn');
+                    btn.disabled = inputs.length <= 1;
+                    btn.classList.toggle('opacity-40', btn.disabled);
+                    btn.classList.toggle('cursor-not-allowed', btn.disabled);
+                });
+            }
+
+            function addRow(value) {
+                const row = document.createElement('div');
+                row.className = 'flex items-center gap-3';
+                row.innerHTML = `
+                    <input type="url" class="${inputClass} flex-1 px-4 py-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-base" placeholder="${placeholder}">
+                    <button type="button" class="remove-url-btn px-3 py-3 bg-gray-100 hover:bg-red-100 text-gray-500 hover:text-red-600 rounded-lg focus:outline-none transition-all duration-200" title="删除该地址">
+                        <i class="fas fa-trash-alt"></i>
+                    </button>
+                `;
+                row.querySelector('.' + inputClass).value = value || '';
+                row.querySelector('.remove-url-btn').addEventListener('click', function() {
+                    row.remove();
+                    refreshRemoveState();
+                });
+                list.appendChild(row);
+                return row;
+            }
+
+            function collect() {
+                const urls = [];
+                list.querySelectorAll('.' + inputClass).forEach(function(input) {
+                    const val = input.value.trim();
+                    if (val && urls.indexOf(val) === -1) urls.push(val);
+                });
+                return urls;
+            }
+
+            addRow();
+            refreshRemoveState();
+            return { addRow: addRow, collect: collect, refresh: refreshRemoveState };
+        }
+
+        const prUrlGroup = createUrlGroup('pr_url_list', 'pr-url-input', 'https://github.com/组织/仓库/pull/123');
+        document.getElementById('add_pr_btn').addEventListener('click', function() {
+            const row = prUrlGroup.addRow();
+            prUrlGroup.refresh();
+            row.querySelector('.pr-url-input').focus();
+        });
+
+        // ---------- 接口用例选择 ----------
+        let allCases = [];
+        const selectedCaseIds = new Set();
+        const caseListBox = document.getElementById('eval_case_list');
+        const filterTag = document.getElementById('filter_tag');
+        const filterAuthor = document.getElementById('filter_author');
+        const filterModule = document.getElementById('filter_module');
+
+        function updateSelectedCount() {
+            document.getElementById('eval_case_count').textContent = '已选 ' + selectedCaseIds.size + ' 条用例';
+        }
+
+        function fillFilter(selectEl, options, allLabel) {
+            const current = selectEl.value;
+            selectEl.innerHTML = '<option value="">' + allLabel + '</option>' +
+                options.map(function(v) { return '<option value="' + escapeHtml(v) + '">' + escapeHtml(v) + '</option>'; }).join('');
+            if (options.indexOf(current) !== -1) selectEl.value = current;
+        }
+
+        function visibleCases() {
+            const tag = filterTag.value, author = filterAuthor.value, module = filterModule.value;
+            return allCases.filter(function(c) {
+                return (!tag || c.tag === tag) && (!author || c.hoster_name === author) && (!module || c.model === module);
+            });
+        }
+
+        function renderCaseList() {
+            const cases = visibleCases();
+            caseListBox.innerHTML = '';
+            if (!allCases.length) {
+                caseListBox.innerHTML = '<div class="px-4 py-6 text-center text-gray-400 text-sm">用例库暂无用例，请先在用例管理中创建</div>';
+                return;
+            }
+            if (!cases.length) {
+                caseListBox.innerHTML = '<div class="px-4 py-6 text-center text-gray-400 text-sm">没有符合筛选条件的用例</div>';
+                return;
+            }
+            cases.forEach(function(c) {
+                const row = document.createElement('label');
+                row.className = 'flex items-center gap-3 px-4 py-2.5 hover:bg-indigo-50 cursor-pointer transition-colors duration-150';
+                const publishBadge = c.publish
+                    ? '<span class="px-2 py-0.5 rounded-full text-xs bg-green-100 text-green-700 whitespace-nowrap">已发布</span>'
+                    : '<span class="px-2 py-0.5 rounded-full text-xs bg-gray-100 text-gray-500 whitespace-nowrap">未发布</span>';
+                row.innerHTML = `
+                    <input type="checkbox" class="eval-case-cb w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500" value="${c.id}">
+                    <span class="text-sm font-medium text-gray-700 flex-1">#${c.id} ${escapeHtml(c.name)}</span>
+                    <span class="px-2 py-0.5 rounded-full text-xs bg-indigo-50 text-indigo-600 whitespace-nowrap">${escapeHtml(c.model || '未分类')}</span>
+                    <span class="px-2 py-0.5 rounded-full text-xs bg-purple-50 text-purple-600 whitespace-nowrap">${escapeHtml(c.tag || '无标签')}</span>
+                    <span class="text-xs text-gray-400 whitespace-nowrap">${escapeHtml(c.hoster_name || '')}</span>
+                    ${publishBadge}`;
+                const cb = row.querySelector('.eval-case-cb');
+                cb.checked = selectedCaseIds.has(c.id);
+                cb.addEventListener('change', function() {
+                    if (cb.checked) selectedCaseIds.add(c.id); else selectedCaseIds.delete(c.id);
+                    updateSelectedCount();
+                });
+                caseListBox.appendChild(row);
+            });
+        }
+
+        async function loadEvalCases() {
+            caseListBox.innerHTML = '<div class="px-4 py-6 text-center text-gray-400 text-sm"><i class="fas fa-spinner loading-spinner mr-2"></i>用例加载中…</div>';
+            try {
+                const resp = await fetch('/api_platform/eval_case_options/');
+                const json = await resp.json();
+                if (!resp.ok || json.status !== 'success') {
+                    throw new Error(json.message || '加载失败');
+                }
+                const data = json.data || {};
+                allCases = data.cases || [];
+                const validIds = new Set(allCases.map(function(c) { return c.id; }));
+                selectedCaseIds.forEach(function(id) { if (!validIds.has(id)) selectedCaseIds.delete(id); });
+                fillFilter(filterTag, data.tags || [], '全部标签');
+                fillFilter(filterAuthor, data.authors || [], '全部作者');
+                fillFilter(filterModule, data.modules || [], '全部模块');
+                renderCaseList();
+                updateSelectedCount();
+            } catch (e) {
+                caseListBox.innerHTML = '<div class="px-4 py-6 text-center text-red-400 text-sm">用例加载失败：' + escapeHtml(e.message) + '，请点击刷新重试</div>';
+            }
+        }
+
+        [filterTag, filterAuthor, filterModule].forEach(function(sel) {
+            sel.addEventListener('change', renderCaseList);
+        });
+        document.getElementById('eval_select_all').addEventListener('click', function() {
+            const cases = visibleCases();
+            const allSelected = cases.length > 0 && cases.every(function(c) { return selectedCaseIds.has(c.id); });
+            cases.forEach(function(c) {
+                if (allSelected) selectedCaseIds.delete(c.id); else selectedCaseIds.add(c.id);
+            });
+            renderCaseList();
+            updateSelectedCount();
+        });
+        document.getElementById('eval_refresh_btn').addEventListener('click', loadEvalCases);
+        loadEvalCases();
+
+        // ---------- 开始评估 ----------
+        document.getElementById('eval_btn').addEventListener('click', async function() {
+            if (!selectedCaseIds.size) {
+                showError('请至少勾选一条接口用例');
+                return;
+            }
+            const prUrls = prUrlGroup.collect();
+            if (!prUrls.length) {
+                showError('请至少填写一个 PR 地址');
+                return;
+            }
+            const btn = this;
+            setBtnLoading(btn, true, 'AI 评估中，请稍候…');
+            document.getElementById('eval_result').classList.add('hidden');
+            try {
+                const resp = await fetch('/api_platform/evaluate_coverage/', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        case_ids: Array.from(selectedCaseIds),
+                        pr_urls: prUrls,
+                        model_id: document.getElementById('model_select').value
+                    })
+                });
+                const json = await resp.json();
+                if (!resp.ok || json.status === 'failed') {
+                    showError(json.message || '评估失败，请稍后重试');
+                    return;
+                }
+                renderReport(json.data || {});
+            } catch (e) {
+                showError('请求失败：' + e.message);
+            } finally {
+                setBtnLoading(btn, false);
+            }
+        });
+
+        // ---------- 报告渲染 ----------
+        const STATUS_META = {
+            covered: { text: '完全覆盖', cls: 'bg-green-100 text-green-700' },
+            partial: { text: '部分覆盖', cls: 'bg-amber-100 text-amber-700' },
+            uncovered: { text: '未覆盖', cls: 'bg-red-100 text-red-700' }
+        };
+
+        function renderReport(data) {
+            const overall = Number(data.overall_percent || 0);
+            document.getElementById('eval_overall').textContent = overall.toFixed(1) + '%';
+            document.getElementById('eval_overall_bar').style.width = Math.min(100, Math.max(0, overall)) + '%';
+            document.getElementById('eval_total').textContent = data.total_points || 0;
+            document.getElementById('eval_covered').textContent = data.covered_count || 0;
+            document.getElementById('eval_partial').textContent = data.partial_count || 0;
+            document.getElementById('eval_uncovered').textContent = data.uncovered_count || 0;
+
+            document.getElementById('eval_summary').innerHTML =
+                '<i class="fas fa-clipboard-check text-blue-500 mr-2"></i>' + escapeHtml(data.summary || '（无总结）') +
+                (data.case_count ? '<span class="ml-2 text-xs text-gray-400">（本次评估选中 ' + escapeHtml(data.case_count) + ' 条用例）</span>' : '');
+
+            const tbody = document.getElementById('eval_points_body');
+            tbody.innerHTML = '';
+            (data.change_points || []).forEach(function(p) {
+                const meta = STATUS_META[p.status] || STATUS_META.uncovered;
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td class="px-4 py-2 font-mono text-xs break-all align-top">${escapeHtml(p.file || '')}</td>
+                    <td class="px-4 py-2 align-top">${escapeHtml(p.description || '')}</td>
+                    <td class="px-4 py-2 align-top"><span class="px-2 py-0.5 rounded-full text-xs whitespace-nowrap ${meta.cls}">${meta.text}</span></td>
+                    <td class="px-4 py-2 align-top text-xs">${(p.covered_cases || []).map(escapeHtml).join('<br>') || '<span class="text-gray-300">—</span>'}</td>
+                    <td class="px-4 py-2 align-top text-xs text-gray-500">${escapeHtml(p.reason || '')}</td>`;
+                tbody.appendChild(tr);
+            });
+            if (!(data.change_points || []).length) {
+                tbody.innerHTML = '<tr><td colspan="5" class="px-4 py-4 text-center text-gray-400">未识别出变更点</td></tr>';
+            }
+
+            const sugSection = document.getElementById('eval_suggestions_section');
+            const sugBox = document.getElementById('eval_suggestions');
+            sugBox.innerHTML = '';
+            const suggestions = data.suggestions || [];
+            if (suggestions.length) {
+                suggestions.forEach(function(s) {
+                    const div = document.createElement('div');
+                    div.className = 'border border-amber-200 bg-amber-50 rounded-lg px-4 py-3 text-sm';
+                    div.innerHTML = `
+                        <div class="font-medium text-gray-700"><i class="fas fa-wrench text-amber-500 mr-2"></i>${escapeHtml(s.point || '')}</div>
+                        ${s.file ? '<div class="font-mono text-xs text-gray-400 mt-1 break-all">' + escapeHtml(s.file) + '</div>' : ''}
+                        <div class="text-gray-600 text-xs mt-2 leading-relaxed">${escapeHtml(s.suggestion || '')}</div>`;
+                    sugBox.appendChild(div);
+                });
+                sugSection.classList.remove('hidden');
+            } else {
+                sugSection.classList.add('hidden');
+            }
+
+            const failedBox = document.getElementById('eval_pr_failed');
+            const failed = data.pr_failed || [];
+            if (failed.length) {
+                failedBox.innerHTML = '<i class="fas fa-triangle-exclamation mr-1"></i>以下 PR 未能读取，评估未包含其变更：' + failed.map(escapeHtml).join('；');
+                failedBox.classList.remove('hidden');
+            } else {
+                failedBox.classList.add('hidden');
+            }
+
+            document.getElementById('eval_note').innerHTML = '<i class="fas fa-info-circle mr-1"></i>' + escapeHtml(data.note || '');
+            document.getElementById('eval_result').classList.remove('hidden');
+            document.getElementById('eval_result').scrollIntoView({ behavior: 'smooth' });
+        }
+    </script>
+</body>
+
+</html>

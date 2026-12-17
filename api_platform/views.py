@@ -69,6 +69,216 @@ def ci_di(request):
     return render(request, "api_platform/ci_di.html")
 
 
+@xframe_options_sameorigin
+def ai_api_complete_view(request):
+    """AI 接口用例生成页面（含代码覆盖率分析）"""
+    from case_platform.ai_service import get_model_choices
+    return render(request, "api_platform/ai_api_complete.html", context={"ai_models": get_model_choices()})
+
+
+def generate_api_case(request):
+    """AI 生成接口用例预览（不入库）"""
+    from case_platform.ai_service import (fetch_pr_diffs, fetch_requirement_docs, MAX_PR_URLS,
+                                          MAX_REQUIREMENT_URLS, AI_MODEL_CONFIG, DEFAULT_MODEL_ID)
+    from api_platform.ai_api_service import generate_api_cases
+    if request.method != "POST":
+        return JsonResponse({'message': '仅支持 POST 请求'}, status=405)
+    try:
+        data = json.loads(request.body)
+        requirement_urls = [u.strip() for u in (data.get("requirement_urls") or []) if isinstance(u, str) and u.strip()]
+        pr_urls = [u.strip() for u in (data.get("pr_urls") or []) if isinstance(u, str) and u.strip()]
+        if not requirement_urls and not pr_urls:
+            return JsonResponse({'message': '请至少填写需求文档地址或 PR 地址中的一项'}, status=400)
+        if len(requirement_urls) > MAX_REQUIREMENT_URLS:
+            return JsonResponse({'message': f'最多支持 {MAX_REQUIREMENT_URLS} 个需求文档地址'}, status=400)
+        if len(pr_urls) > MAX_PR_URLS:
+            return JsonResponse({'message': f'最多支持 {MAX_PR_URLS} 个 PR 地址'}, status=400)
+        user_count = request.session.get("user_count")
+        if not user_count:
+            return JsonResponse({'message': '用户未登录'}, status=401)
+        model_id = data.get("model_id") or DEFAULT_MODEL_ID
+        if model_id not in AI_MODEL_CONFIG:
+            return JsonResponse({'message': f'不支持的模型: {model_id}'}, status=400)
+        requirement_text, doc_failed = ("", [])
+        if requirement_urls:
+            requirement_text, doc_failed = fetch_requirement_docs(requirement_urls)
+            if not requirement_text and not pr_urls:
+                return JsonResponse({'message': '需求文档均读取失败：' + '；'.join(doc_failed)}, status=400)
+        pr_text, pr_failed = ("", [])
+        if pr_urls:
+            pr_text, pr_failed = fetch_pr_diffs(pr_urls)
+            if not pr_text and not requirement_text:
+                return JsonResponse({'message': 'PR 均读取失败：' + '；'.join(pr_failed)}, status=400)
+        apis = list(Api.objects.all().order_by("id")[:100])
+        result = generate_api_cases(requirement_text, pr_text, apis, model_id=model_id)
+        if result["success"]:
+            message = result["message"]
+            if doc_failed:
+                message += f"；其中 {len(doc_failed)} 个需求文档未能读取：" + '；'.join(doc_failed)
+            if pr_failed:
+                message += f"；其中 {len(pr_failed)} 个 PR 未能读取：" + '；'.join(pr_failed)
+            return JsonResponse({'status': 'success', 'message': message, 'data': result['data']}, status=200)
+        return JsonResponse({'status': 'failed', 'message': result['message']}, status=500)
+    except json.JSONDecodeError:
+        return JsonResponse({'message': 'Invalid JSON format'}, status=400)
+    except Exception as e:
+        return JsonResponse({'message': f'生成失败: {str(e)}'}, status=500)
+
+
+def import_api_cases(request):
+    """把确认后的 AI 接口用例导入用例库（Case + ApiUsing，建议接口自动登记）"""
+    if request.method != "POST":
+        return JsonResponse({'message': '仅支持 POST 请求'}, status=405)
+    try:
+        data = json.loads(request.body)
+        cases = data.get("cases") or []
+        if not isinstance(cases, list) or not cases:
+            return JsonResponse({'message': '没有可导入的用例'}, status=400)
+        user_count = request.session.get("user_count")
+        if not user_count:
+            return JsonResponse({'message': '用户未登录'}, status=401)
+        user_name = User.objects.get(count=user_count).name
+        created, skipped_steps = 0, 0
+        for case_data in cases:
+            name = (case_data.get("name") or "").strip()
+            if not name:
+                continue
+            case = Case.objects.create(
+                name=name[:60],
+                hoster_name=user_name,
+                publish=False,
+                api_ids=[],
+                annotation=(case_data.get("annotation") or "")[:60],
+                model=(case_data.get("model") or "")[:60],
+                tag=(case_data.get("tag") or "")[:60],
+            )
+            using_ids = []
+            for step in case_data.get("steps") or []:
+                try:
+                    api_id = int(step.get("api_id") or 0)
+                except (TypeError, ValueError):
+                    api_id = 0
+                api = Api.objects.filter(id=api_id).first()
+                if not api:
+                    # AI 建议的新接口：自动登记为未发布接口，保证用例可执行
+                    api_path = (step.get("api_path") or "").strip()
+                    if not api_path:
+                        skipped_steps += 1
+                        continue
+                    api = Api.objects.create(
+                        name=(step.get("api_name") or "AI建议接口")[:60],
+                        hoster_name=user_name,
+                        base_url="http://127.0.0.1:8000/",
+                        api_path=api_path[:60],
+                        method=step.get("method") or "GET",
+                        headers=step.get("headers") or {},
+                        body=step.get("body") or {},
+                        params=step.get("params") or {},
+                        desc="AI生成用例时自动登记",
+                        publish=False,
+                    )
+                using = ApiUsing.objects.create(
+                    case_id=case,
+                    api_id=str(api.id),
+                    hoster_name=user_name,
+                    params=step.get("params") or {},
+                    headers=step.get("headers") or {},
+                    body=step.get("body") or {},
+                    method=step.get("method") or api.method or "GET",
+                    assert_result=(step.get("assert_result") or "")[:60],
+                    globla_values="",
+                )
+                using_ids.append(using.id)
+            case.api_ids = using_ids
+            case.save()
+            created += 1
+        message = f'成功导入 {created} 个接口用例'
+        if skipped_steps:
+            message += f'，{skipped_steps} 个步骤因缺少接口地址被跳过'
+        return JsonResponse({'status': 'success', 'message': message, 'created': created}, status=201)
+    except json.JSONDecodeError:
+        return JsonResponse({'message': 'Invalid JSON format'}, status=400)
+    except User.DoesNotExist:
+        return JsonResponse({'message': '用户不存在'}, status=404)
+    except Exception as e:
+        return JsonResponse({'message': f'导入失败: {str(e)}'}, status=500)
+
+
+@xframe_options_sameorigin
+def coverage_eval_view(request):
+    """代码覆盖率评估页面：选用接口用例 + PR 的静态语义覆盖评估"""
+    from case_platform.ai_service import get_model_choices
+    return render(request, "api_platform/coverage_eval.html", context={"ai_models": get_model_choices()})
+
+
+def eval_case_options(request):
+    """覆盖率评估页用例选择栏数据：用例列表 + 标签/作者/模块筛选项"""
+    cases = list(Case.objects.all().order_by("id")[:200])
+    tags, authors, modules = set(), set(), set()
+    for c in cases:
+        if c.tag:
+            tags.add(c.tag)
+        if c.hoster_name:
+            authors.add(c.hoster_name)
+        if c.model:
+            modules.add(c.model)
+    return JsonResponse({'status': 'success', 'data': {
+        'cases': [{'id': c.id, 'name': c.name, 'hoster_name': c.hoster_name, 'model': c.model,
+                   'tag': c.tag, 'publish': c.publish, 'annotation': c.annotation} for c in cases],
+        'tags': sorted(tags),
+        'authors': sorted(authors),
+        'modules': sorted(modules),
+    }})
+
+
+def evaluate_coverage(request):
+    """评估所选接口测试用例对 PR 内代码变更的覆盖程度（AI 静态语义评估，不运行代码）"""
+    from case_platform.ai_service import fetch_pr_diffs, MAX_PR_URLS, AI_MODEL_CONFIG, DEFAULT_MODEL_ID
+    from api_platform.coverage_eval_service import build_cases_text, evaluate_coverage as run_eval
+    if request.method != "POST":
+        return JsonResponse({'message': '仅支持 POST 请求'}, status=405)
+    try:
+        data = json.loads(request.body)
+        if not request.session.get("user_count"):
+            return JsonResponse({'message': '用户未登录'}, status=401)
+        raw_ids = data.get("case_ids") or []
+        if not isinstance(raw_ids, list) or not raw_ids:
+            return JsonResponse({'message': '请至少选择一条接口用例'}, status=400)
+        try:
+            case_ids = [int(i) for i in raw_ids]
+        except (TypeError, ValueError):
+            return JsonResponse({'message': '用例 ID 格式不正确'}, status=400)
+        pr_urls = [u.strip() for u in (data.get("pr_urls") or []) if isinstance(u, str) and u.strip()]
+        if not pr_urls:
+            return JsonResponse({'message': '请至少填写一个 PR 地址'}, status=400)
+        if len(pr_urls) > MAX_PR_URLS:
+            return JsonResponse({'message': f'最多支持 {MAX_PR_URLS} 个 PR 地址'}, status=400)
+        model_id = data.get("model_id") or DEFAULT_MODEL_ID
+        if model_id not in AI_MODEL_CONFIG:
+            return JsonResponse({'message': f'不支持的模型: {model_id}'}, status=400)
+        try:
+            cases_text, case_count = build_cases_text(case_ids)
+        except ValueError as e:
+            return JsonResponse({'message': str(e)}, status=400)
+        pr_text, pr_failed = fetch_pr_diffs(pr_urls)
+        if not pr_text:
+            return JsonResponse({'message': 'PR 均读取失败：' + '；'.join(pr_failed)}, status=400)
+        result = run_eval(cases_text, pr_text, model_id=model_id)
+        if result["success"]:
+            data = result["data"]
+            data["case_count"] = case_count
+            data["pr_failed"] = pr_failed
+            message = result["message"]
+            if pr_failed:
+                message += f"；其中 {len(pr_failed)} 个 PR 未能读取：" + '；'.join(pr_failed)
+            return JsonResponse({'status': 'success', 'message': message, 'data': data}, status=200)
+        return JsonResponse({'status': 'failed', 'message': result['message']}, status=500)
+    except json.JSONDecodeError:
+        return JsonResponse({'message': 'Invalid JSON format'}, status=400)
+    except Exception as e:
+        return JsonResponse({'message': f'评估失败: {str(e)}'}, status=500)
+
+
 def create_api(request):
     """创建接口"""
     try:

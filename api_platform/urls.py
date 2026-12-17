@@ -6,6 +6,14 @@ urlpatterns = [
     path('case_manage_view/', views.case_manage_view, name='case_manage_view'),
     path('api_manage_view/', views.api_manage_view, name='api_manage_view'),
     path('ci_di/', views.ci_di, name='ci_di'),
+    # AI 接口用例生成
+    path('ai_api_complete/', views.ai_api_complete_view, name='ai_api_complete'),
+    path('generate_api_case/', views.generate_api_case, name='generate_api_case'),
+    path('import_api_cases/', views.import_api_cases, name='import_api_cases'),
+    # 代码覆盖率评估（选用接口用例 + PR 静态评估）
+    path('coverage_eval/', views.coverage_eval_view, name='coverage_eval'),
+    path('eval_case_options/', views.eval_case_options, name='eval_case_options'),
+    path('evaluate_coverage/', views.evaluate_coverage, name='evaluate_coverage'),
     # 原生接口操作
     path("create_api/", views.create_api, name="create_api"),
     path("update_api/", views.update_api, name="update_api"),
