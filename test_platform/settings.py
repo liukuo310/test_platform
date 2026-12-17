@@ -50,7 +50,9 @@ INSTALLED_APPS = [
     # 用例平台
     'case_platform.apps.CasePlatformConfig',
     # 业务后台
-    'feature_platform.apps.FeaturePlatformConfig'
+    'feature_platform.apps.FeaturePlatformConfig',
+    # 模拟业务被测应用（供测试平台验证用）
+    'demo_biz.apps.DemoBizConfig'
 ]
 
 MIDDLEWARE = [
