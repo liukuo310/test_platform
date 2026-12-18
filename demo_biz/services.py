@@ -24,6 +24,7 @@ MIN_RECHARGE_AMOUNT = Decimal("0.01")
 MAX_RECHARGE_AMOUNT = Decimal("50000.00")
 MIN_ORDER_QUANTITY = 1
 MAX_ORDER_QUANTITY = 99
+MAX_PENDING_ORDER_COUNT = 2                      # 同一账号待支付订单并发上限
 MIN_WITHDRAW_AMOUNT = Decimal("1.00")
 MAX_WITHDRAW_AMOUNT = Decimal("20000.00")
 WITHDRAW_FEE_RATE = Decimal("0.006")          # 提现手续费 0.6%
@@ -233,6 +234,11 @@ def create_order(user, product_id, quantity, remark=""):
         raise BizError(40014, f"购买数量需在 {MIN_ORDER_QUANTITY}-{MAX_ORDER_QUANTITY} 之间")
 
     with transaction.atomic():
+        # 待支付订单占用库存，数量受限以免大量下单锁死库存
+        pending = Order.objects.filter(user=user, status=Order.PENDING).count()
+        if pending >= MAX_PENDING_ORDER_COUNT:
+            raise BizError(40029, f"待支付订单已达 {MAX_PENDING_ORDER_COUNT} 笔，请先支付或取消")
+
         product = Product.objects.select_for_update().filter(id=product_id).first()
         if not product:
             raise BizError(40402, "商品不存在")
