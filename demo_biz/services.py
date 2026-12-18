@@ -11,6 +11,7 @@ from datetime import timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from django.db import transaction
+from django.db.models import Sum
 from django.utils import timezone
 
 from demo_biz.models import (
@@ -22,6 +23,7 @@ TOKEN_EXPIRE_HOURS = 24
 PASSWORD_MAX_FAIL_BEFORE_LOCK = 5
 MIN_RECHARGE_AMOUNT = Decimal("0.01")
 MAX_RECHARGE_AMOUNT = Decimal("50000.00")
+DAILY_RECHARGE_LIMIT = Decimal("20000.00")     # 同一账号单日累计充值上限
 MIN_ORDER_QUANTITY = 1
 MAX_ORDER_QUANTITY = 99
 MIN_WITHDRAW_AMOUNT = Decimal("1.00")
@@ -145,6 +147,15 @@ def recharge(user, amount, pay_no=None, remark=""):
         raise BizError(40004, f"充值金额需大于 {MIN_RECHARGE_AMOUNT} 元")
     if amount > MAX_RECHARGE_AMOUNT:
         raise BizError(40006, f"单笔充值不能超过 {MAX_RECHARGE_AMOUNT} 元")
+
+    # 单日上限按当日已入账的充值流水累计，防止绕过单笔上限拆分充值
+    today = WalletFlow.objects.filter(
+        user=user, direction=WalletFlow.DIRECTION_IN, biz_type="recharge",
+        create_time__date=timezone.localdate(),
+    ).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+    if today + amount > DAILY_RECHARGE_LIMIT:
+        raise BizError(40028, f"当日累计充值不能超过 {DAILY_RECHARGE_LIMIT} 元，已充 {today} 元")
+
     with transaction.atomic():
         wallet = _change_balance(user, WalletFlow.DIRECTION_IN, amount, "recharge",
                                  biz_no=pay_no or make_no("RC"), remark=remark)
