@@ -149,9 +149,10 @@ def recharge(user, amount, pay_no=None, remark=""):
         raise BizError(40006, f"单笔充值不能超过 {MAX_RECHARGE_AMOUNT} 元")
 
     # 单日上限按当日已入账的充值流水累计，防止绕过单笔上限拆分充值
+    day_start = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
     today = WalletFlow.objects.filter(
         user=user, direction=WalletFlow.DIRECTION_IN, biz_type="recharge",
-        create_time__date=timezone.localdate(),
+        create_time__gte=day_start, create_time__lt=day_start + timedelta(days=1),
     ).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
     if today + amount > DAILY_RECHARGE_LIMIT:
         raise BizError(40028, f"当日累计充值不能超过 {DAILY_RECHARGE_LIMIT} 元，已充 {today} 元")

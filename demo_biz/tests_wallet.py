@@ -33,8 +33,7 @@ class WalletDailyLimitAPITest(BaseAPITestCase):
     def test_api_wallet_332_超限后余额不变(self):
         self.assert_code(self.recharge(15000), 0, "第一笔")
         self.assert_code(self.recharge(6000), 40028, "超限")
-        data = self.assert_code(self.api_get("/demo_biz/wallet/balance".replace("/wallet", "/api/wallet") + "/",
-                                             token=self.other_token), 0)["data"]
+        data = self.assert_code(self.api_get("/demo_biz/api/wallet/balance/", self.other_token), 0)["data"]
         self.assertEqual(Decimal(data["balance"]), Decimal("15000.00"))
 
     def test_api_wallet_333_超限不产生流水(self):
