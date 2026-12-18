@@ -27,6 +27,7 @@ MAX_ORDER_QUANTITY = 99
 MIN_WITHDRAW_AMOUNT = Decimal("1.00")
 MAX_WITHDRAW_AMOUNT = Decimal("20000.00")
 WITHDRAW_FEE_RATE = Decimal("0.006")          # 提现手续费 0.6%
+DAILY_WITHDRAW_LIMIT = Decimal("10000.00")      # 同一账号单日累计提现上限
 MAX_FREEZE_TIMES = 3                           # 同一用户进行中提现单上限
 
 
@@ -162,6 +163,17 @@ def withdraw_apply(user, amount, account):
         raise BizError(40009, f"单笔提现不能超过 {MAX_WITHDRAW_AMOUNT} 元")
     if Withdraw.objects.filter(user=user, status=Withdraw.PENDING).count() >= MAX_FREEZE_TIMES:
         raise BizError(40010, f"进行中的提现单已达 {MAX_FREEZE_TIMES} 笔，请等待审核")
+
+    # 当日累计含待审核与已通过，驳回的不计入
+    day_start = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
+    used = sum(
+        Withdraw.objects.filter(
+            user=user, create_time__gte=day_start,
+            create_time__lt=day_start + timedelta(days=1),
+        ).exclude(status=Withdraw.REJECTED).values_list("amount", flat=True)
+    ) or Decimal("0.00")
+    if used + amount > DAILY_WITHDRAW_LIMIT:
+        raise BizError(40031, "当日累计提现不能超过 " + str(DAILY_WITHDRAW_LIMIT) + " 元")
 
     fee = (amount * WITHDRAW_FEE_RATE).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     actual = amount - fee
