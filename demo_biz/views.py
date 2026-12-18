@@ -424,7 +424,8 @@ def payment_pay(request):
         return err
     data = body(request)
     try:
-        order = services.pay_order(user, data.get("order_no"), data.get("pay_no"))
+        order = services.pay_order(user, data.get("order_no"), data.get("pay_no"),
+                                   data.get("channel", "balance"))
     except services.BizError as e:
         return biz_fail(e)
     return ok(order, "支付成功")

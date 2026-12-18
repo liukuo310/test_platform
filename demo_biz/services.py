@@ -26,6 +26,7 @@ MIN_ORDER_QUANTITY = 1
 MAX_ORDER_QUANTITY = 99
 MIN_WITHDRAW_AMOUNT = Decimal("1.00")
 MAX_WITHDRAW_AMOUNT = Decimal("20000.00")
+PAY_CHANNELS = ("balance", "alipay", "wechat")   # 支持的支付渠道
 WITHDRAW_FEE_RATE = Decimal("0.006")          # 提现手续费 0.6%
 MAX_FREEZE_TIMES = 3                           # 同一用户进行中提现单上限
 
@@ -250,8 +251,10 @@ def create_order(user, product_id, quantity, remark=""):
     return order.to_dict()
 
 
-def pay_order(user, order_no, pay_no=None):
+def pay_order(user, order_no, pay_no=None, channel="balance"):
     """余额支付：金额须与订单一致，重复支付与非本人订单均拦截"""
+    if channel not in PAY_CHANNELS:
+        raise BizError(40030, "不支持的支付渠道：" + str(channel))
     with transaction.atomic():
         order = Order.objects.select_for_update().filter(order_no=order_no).first()
         if not order:
@@ -281,7 +284,8 @@ def pay_order(user, order_no, pay_no=None):
             amount=order.total_amount, balance_after=wallet.balance,
             biz_no=biz_no, remark=f"支付订单 {order.order_no}",
         )
-        Payment.objects.create(pay_no=biz_no, order=order, user=user, amount=order.total_amount)
+        Payment.objects.create(pay_no=biz_no, order=order, user=user,
+                               amount=order.total_amount, channel=channel)
 
         order.status = Order.PAID
         order.pay_time = timezone.now()
