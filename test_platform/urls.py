@@ -23,5 +23,6 @@ urlpatterns = [
     path('performance/', include('performance.urls'), name="客户端性能测试平台"),
     path('api_platform/', include('api_platform.urls'), name="接口测试平台"),
     path('test_case/', include('case_platform.urls'), name="用例测试平台"),
-    path('feature_platform/', include('feature_platform.urls'), name="功能测试平台")
+    path('feature_platform/', include('feature_platform.urls'), name="功能测试平台"),
+    path('demo_biz/', include('demo_biz.urls'), name="模拟业务被测系统")
 ]
