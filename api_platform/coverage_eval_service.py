@@ -3,7 +3,7 @@
 import json
 import logging
 
-from case_platform.ai_service import AITestCaseGenerator
+from case_platform.ai_service import AITestCaseGenerator, AIServiceError
 
 logger = logging.getLogger(__name__)
 
@@ -166,6 +166,8 @@ def evaluate_coverage(cases_text, pr_text, model_id=None):
     except json.JSONDecodeError as e:
         logger.error(f"覆盖率评估响应解析失败: {e}")
         return {"success": False, "message": "AI 返回的数据格式不正确，请重试或更换模型", "data": None}
+    except AIServiceError as e:
+        return {"success": False, "message": str(e), "data": None, "ai_error_status": e.http_status}
     except Exception as e:
         logger.error(f"覆盖率评估失败: {e}", exc_info=True)
         return {"success": False, "message": f"评估失败: {e}", "data": None}

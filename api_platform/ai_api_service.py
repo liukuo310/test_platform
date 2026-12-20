@@ -3,7 +3,7 @@
 import json
 import logging
 
-from case_platform.ai_service import AITestCaseGenerator
+from case_platform.ai_service import AITestCaseGenerator, AIServiceError
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +24,8 @@ API_CASE_PROMPT = """
 2. 每个用例是一组按顺序执行的接口调用步骤，步骤中的 api_id 必须是接口清单中的数字 ID
 3. 每个步骤给出该次调用的请求参数 params、请求体 body、请求头 headers（JSON 对象，可为空对象）
 4. assert_result 填写对该步骤响应的具体断言描述（如：code 等于 200 且 message 为 登录成功）
-5. 如果接口清单中没有合适的接口，api_id 填 0，并在步骤中用 api_name、api_path、method 描述建议新增的接口
+5. api_path 每个步骤都必须填写，不能留空：api_id 有效时填该接口在清单中的路径；api_id 为 0 时必须从 PR 代码（路由注册、视图函数路径）或需求描述中推断出真实请求路径，形如 demo_biz/api/wallet/recharge/（不带域名、不带前导斜杠、以斜杠结尾）
+6. 如果接口清单中没有合适的接口，api_id 填 0，并同时给出 api_name、api_path、method 三项，便于平台把该接口登记到接口管理中
 
 请严格按照以下 JSON 格式返回（不要包含其他文本）：
 {{
@@ -38,6 +39,7 @@ API_CASE_PROMPT = """
                 {{
                     "api_id": 1,
                     "api_name": "接口名称",
+                    "api_path": "demo_biz/api/user/login/",
                     "method": "POST",
                     "params": {{}},
                     "headers": {{}},
@@ -137,6 +139,8 @@ def generate_api_cases(requirement_text, pr_text, apis, model_id=None):
     except json.JSONDecodeError as e:
         logger.error(f"AI 接口用例响应解析失败: {e}")
         return {"success": False, "message": "AI 返回的数据格式不正确，请重试或更换模型", "data": []}
+    except AIServiceError as e:
+        return {"success": False, "message": str(e), "data": [], "ai_error_status": e.http_status}
     except Exception as e:
         logger.error(f"AI 接口用例生成失败: {e}", exc_info=True)
         return {"success": False, "message": f"生成失败: {e}", "data": []}

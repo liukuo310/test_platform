@@ -264,6 +264,59 @@
         </div>
     </div>
 
+    <!-- AI 助手：右下角悬浮入口 -->
+    <button id="ai_chat_fab" onclick="toggleAiChat()" title="AI 助手"
+            class="fixed z-[9998] flex items-center gap-2 px-4 py-3 rounded-full text-white shadow-xl transition hover:shadow-2xl"
+            style="right:24px;bottom:24px;background:linear-gradient(135deg,#6366f1,#8b5cf6);">
+        <i class="fas fa-robot"></i><span class="text-sm font-medium">AI 助手</span>
+    </button>
+
+    <!-- AI 助手对话面板 -->
+    <div id="ai_chat_panel" class="hidden fixed z-[9998] bg-white rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+         style="right:24px;bottom:88px;width:430px;max-width:calc(100vw - 32px);height:620px;max-height:calc(100vh - 120px);">
+        <!-- 头部 -->
+        <div class="px-4 py-3 text-white flex items-center justify-between flex-shrink-0"
+             style="background:linear-gradient(135deg,#6366f1,#8b5cf6);">
+            <div>
+                <h3 class="font-bold"><i class="fas fa-robot mr-2"></i>AI 数据变更助手</h3>
+                <p class="text-xs opacity-90 mt-0.5">描述需求 → 识别要改的表/Redis → 你确认</p>
+            </div>
+            <button onclick="toggleAiChat(false)" class="w-8 h-8 rounded-full hover:bg-white hover:bg-opacity-20 transition">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+
+        <!-- 模型选择 -->
+        <div class="px-4 py-2 bg-gray-50 border-b border-gray-200 flex items-center gap-2 flex-shrink-0">
+            <i class="fas fa-microchip text-gray-400 text-xs flex-shrink-0"></i>
+            <select id="ai_chat_model" class="flex-1 min-w-0 text-xs px-2 py-1.5 border border-gray-300 rounded-md bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                <option value="">默认模型</option>
+            </select>
+            <span class="text-xs text-amber-600 bg-amber-50 px-2 py-1 rounded whitespace-nowrap flex-shrink-0">
+                <i class="fas fa-flask mr-1"></i>模拟执行
+            </span>
+        </div>
+
+        <!-- 消息区 -->
+        <div id="ai_chat_body" class="flex-1 overflow-y-auto px-4 py-4 space-y-3 bg-gray-50"></div>
+
+        <!-- 输入区 -->
+        <div class="border-t border-gray-200 p-3 bg-white flex-shrink-0">
+            <div class="flex gap-2">
+                <textarea id="ai_chat_input" rows="2" placeholder="例如：把 UID 1001 的余额改成 8888，顺便加 500 积分"
+                          class="flex-1 px-3 py-2 text-sm border border-gray-300 rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+                <button id="ai_chat_send" onclick="sendAiMessage()"
+                        class="px-4 rounded-lg text-white text-sm transition"
+                        style="background:linear-gradient(135deg,#6366f1,#8b5cf6);">
+                    <i class="fas fa-paper-plane"></i>
+                </button>
+            </div>
+            <p class="text-xs text-gray-400 mt-2">
+                <i class="fas fa-circle-info mr-1"></i>Enter 发送，Shift + Enter 换行
+            </p>
+        </div>
+    </div>
+
     <script>
         // 添加操作日志
         function addLog(message, type = 'info') {
@@ -645,6 +698,219 @@
                 btn.innerHTML = '<i class="fas fa-play mr-2"></i>开始批量处理';
             }
         }
+
+        // ==================== AI 数据变更助手 ====================
+        // 待确认的变更清单（确认后仅回显，不真实改数据）
+        let pendingChanges = null;
+        let aiModelsLoaded = false;
+
+        function escAi(text) {
+            return String(text === undefined || text === null ? '' : text)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+        }
+
+        function toggleAiChat(force) {
+            const panel = document.getElementById('ai_chat_panel');
+            const willShow = force === undefined ? panel.classList.contains('hidden') : force;
+            panel.classList.toggle('hidden', !willShow);
+            if (!willShow) return;
+            if (!aiModelsLoaded) loadAiModels();
+            if (!document.getElementById('ai_chat_body').dataset.inited) {
+                document.getElementById('ai_chat_body').dataset.inited = '1';
+                appendAiMsg('ai', '你好，我是数据变更助手。用一句话告诉我你想改什么，我会先给出<b>将要修改的表和 Redis 字段</b>让你确认。<br><span class="text-xs text-gray-500">演示环境为模拟执行，确认不会真实改动数据。</span>');
+                document.getElementById('ai_chat_input').focus();
+            }
+        }
+
+        async function loadAiModels() {
+            aiModelsLoaded = true;
+            try {
+                const resp = await fetch('/feature_platform/api/ai_assistant_models/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+                const result = await resp.json();
+                if (result.status !== 'success' || !Array.isArray(result.data)) return;
+                const sel = document.getElementById('ai_chat_model');
+                // 选项只显示短名（去掉括号里的说明），完整描述放悬停提示，避免撑破面板
+                const shortName = (label) => String(label || '').split('（')[0].trim();
+                sel.innerHTML = result.data.map((m) => {
+                    const full = `${m.provider ? m.provider + ' · ' : ''}${m.label || ''}`;
+                    return `<option value="${escAi(m.id)}" title="${escAi(full)}">${escAi(shortName(m.label))}</option>`;
+                }).join('');
+                sel.title = '选择识别用的模型，实际均由后台映射';
+            } catch (e) {
+                console.warn('模型列表加载失败', e);
+            }
+        }
+
+        function appendAiMsg(role, html) {
+            const body = document.getElementById('ai_chat_body');
+            const wrap = document.createElement('div');
+            wrap.className = 'flex ' + (role === 'me' ? 'justify-end' : 'justify-start');
+            wrap.innerHTML = role === 'me'
+                ? `<div class="max-w-[80%] px-3 py-2 rounded-2xl rounded-br-sm text-sm text-white" style="background:linear-gradient(135deg,#6366f1,#8b5cf6);">${escAi(html)}</div>`
+                : `<div class="max-w-[92%] px-3 py-2 rounded-2xl rounded-bl-sm text-sm bg-white border border-gray-200 shadow-sm">${html}</div>`;
+            body.appendChild(wrap);
+            body.scrollTop = body.scrollHeight;
+            return wrap;
+        }
+
+        function changeCardHtml(data) {
+            const rows = (data.changes || []).map((ch, i) => {
+                const isRedis = (ch.target_type || '').toLowerCase() === 'redis';
+                const obj = isRedis ? (ch.redis_key || '') : (ch.table || '');
+                const cmd = ch.mock_sql || ch.mock_redis_cmd || '';
+                const badge = isRedis
+                    ? '<span class="text-xs px-1.5 py-0.5 bg-orange-100 text-orange-700 rounded">Redis</span>'
+                    : '<span class="text-xs px-1.5 py-0.5 bg-blue-100 text-blue-700 rounded">MySQL</span>';
+                const warns = [];
+                if (ch.out_of_dict) warns.push('<span class="text-xs text-amber-600"><i class="fas fa-triangle-exclamation mr-1"></i>字段不在数据字典中</span>');
+                if (ch.value_suspect) warns.push(`<span class="text-xs text-amber-600"><i class="fas fa-triangle-exclamation mr-1"></i>取值应为 ${escAi((ch.allowed_values || []).join(' / '))}</span>`);
+
+                return `
+                    <div class="border border-gray-200 rounded-lg p-2.5 bg-white">
+                        <div class="flex items-center gap-2 mb-1.5">
+                            <span class="text-xs text-gray-400">#${i + 1}</span>${badge}
+                            <span class="text-xs font-mono font-semibold text-gray-800 break-all">${escAi(obj)}${ch.field ? ' . ' + escAi(ch.field) : ''}</span>
+                        </div>
+                        <div class="text-sm text-gray-700 mb-1">
+                            ${escAi(ch.operator_text || '改为')} <b class="text-indigo-600">${escAi(ch.new_value || '')}</b>
+                            ${ch.condition ? `<span class="text-xs text-gray-500">（条件：${escAi(ch.condition)}）</span>` : ''}
+                        </div>
+                        ${cmd ? `<code class="block text-xs bg-gray-50 border border-gray-200 rounded p-1.5 text-gray-600 break-all whitespace-pre-wrap mb-1">${escAi(cmd)}</code>` : ''}
+                        ${ch.reason ? `<p class="text-xs text-gray-500 mb-1">${escAi(ch.reason)}</p>` : ''}
+                        ${warns.length ? `<div class="space-x-2">${warns.join(' ')}</div>` : ''}
+                    </div>`;
+            }).join('');
+
+            const count = (data.changes || []).length;
+            return `
+                ${data.summary ? `<p class="text-sm font-medium text-gray-800 mb-2">${escAi(data.summary)}</p>` : ''}
+                <p class="text-xs text-gray-500 mb-2"><i class="fas fa-list-check mr-1"></i>识别到 ${count} 处变更，请确认：</p>
+                <div class="space-y-2 mb-2">${rows || '<p class="text-sm text-gray-500">没有匹配到可执行的变更。</p>'}</div>
+                ${data.risk_note ? `<div class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded p-2 mb-2"><i class="fas fa-triangle-exclamation mr-1"></i>${escAi(data.risk_note)}</div>` : ''}
+                ${data.model ? `<p class="text-xs text-gray-400 mb-2">识别模型：${escAi(data.model)}</p>` : ''}
+                <div class="flex gap-2">
+                    <button onclick="confirmAiChanges()" class="ai-resolve-btn flex-1 py-1.5 rounded-lg text-white text-sm transition" style="background:linear-gradient(135deg,#10b981,#059669);">
+                        <i class="fas fa-check mr-1"></i>确认修改
+                    </button>
+                    <button onclick="cancelAiChanges()" class="ai-resolve-btn px-3 py-1.5 rounded-lg text-sm text-gray-600 border border-gray-300 hover:bg-gray-50 transition">取消</button>
+                </div>`;
+        }
+
+        async function sendAiMessage() {
+            const input = document.getElementById('ai_chat_input');
+            const btn = document.getElementById('ai_chat_send');
+            const text = input.value.trim();
+            if (!text) return;
+
+            appendAiMsg('me', text);
+            input.value = '';
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner loading-spinner"></i>';
+
+            const thinking = appendAiMsg('ai', '<span class="text-gray-500"><i class="fas fa-circle-notch loading-spinner mr-1"></i>正在识别要修改的表和字段…</span>');
+
+            try {
+                const resp = await fetch('/feature_platform/api/ai_assistant_parse/', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ message: text, model_id: document.getElementById('ai_chat_model').value })
+                });
+                const result = await resp.json();
+                thinking.remove();
+
+                if (result.status !== 'success') {
+                    pendingChanges = null;
+                    appendAiMsg('ai', `<span class="text-red-600"><i class="fas fa-circle-exclamation mr-1"></i>${escAi(result.message || '识别失败')}</span>`);
+                    return;
+                }
+
+                const data = result.data || {};
+                if (data.clarify_question && !(data.changes || []).length) {
+                    pendingChanges = null;
+                    appendAiMsg('ai', `<span class="text-gray-700"><i class="fas fa-question-circle mr-1 text-indigo-500"></i>${escAi(data.clarify_question)}</span>`);
+                    return;
+                }
+
+                pendingChanges = data.changes || [];
+                appendAiMsg('ai', changeCardHtml(data));
+                if (data.clarify_question) {
+                    appendAiMsg('ai', `<span class="text-xs text-amber-700"><i class="fas fa-circle-question mr-1"></i>${escAi(data.clarify_question)}</span>`);
+                }
+                addLog(`AI 助手识别到 ${pendingChanges.length} 处待确认变更`, 'info');
+            } catch (e) {
+                console.error('AI 识别请求失败:', e);
+                thinking.remove();
+                appendAiMsg('ai', '<span class="text-red-600"><i class="fas fa-wifi mr-1"></i>网络错误，请稍后重试</span>');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-paper-plane"></i>';
+            }
+        }
+
+        // 处理完一条清单后锁定其按钮，避免同一条被重复确认
+        function lockResolveButtons(node) {
+            const card = node && node.closest ? node.closest('.bg-white') : null;
+            if (!card) return;
+            card.querySelectorAll('.ai-resolve-btn').forEach(b => {
+                b.disabled = true;
+                b.classList.add('opacity-50', 'cursor-not-allowed');
+            });
+        }
+
+        async function confirmAiChanges() {
+            if (!pendingChanges) {
+                appendAiMsg('ai', '<span class="text-gray-500">没有待确认的变更。</span>');
+                return;
+            }
+            const changes = pendingChanges;
+            pendingChanges = null;
+            lockResolveButtons(document.getElementById('ai_chat_body').lastElementChild);
+
+            try {
+                const resp = await fetch('/feature_platform/api/ai_assistant_confirm/', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ changes: changes })
+                });
+                const result = await resp.json();
+                if (result.status !== 'success') {
+                    pendingChanges = changes;
+                    appendAiMsg('ai', `<span class="text-red-600">${escAi(result.message || '提交失败')}</span>`);
+                    return;
+                }
+
+                const data = result.data || {};
+                const lines = (data.rows || []).map(r =>
+                    `<div class="text-xs"><i class="fas fa-check text-green-500 mr-1"></i><span class="font-mono">${escAi(r.target)}${r.field ? ' . ' + escAi(r.field) : ''}</span></div>`
+                ).join('');
+                appendAiMsg('ai', `
+                    <div class="border-l-4 border-green-500 pl-2">
+                        <p class="text-sm text-green-700 font-medium mb-1"><i class="fas fa-circle-check mr-1"></i>已修改 ${escAi(data.affected || 0)} 处</p>
+                        ${lines}
+                        <p class="text-xs text-gray-500 mt-1.5"><i class="fas fa-flask mr-1"></i>模拟执行，数据库与 Redis 未真实改动</p>
+                    </div>`);
+                addLog(`AI 助手确认提交 ${data.affected || 0} 处变更（模拟执行）`, 'success');
+            } catch (e) {
+                console.error('确认请求失败:', e);
+                pendingChanges = changes;
+                appendAiMsg('ai', '<span class="text-red-600"><i class="fas fa-wifi mr-1"></i>网络错误，请稍后重试</span>');
+            }
+        }
+
+        function cancelAiChanges() {
+            pendingChanges = null;
+            lockResolveButtons(document.getElementById('ai_chat_body').lastElementChild);
+            appendAiMsg('ai', '<span class="text-gray-500"><i class="fas fa-ban mr-1"></i>已取消，未做任何修改。</span>');
+            addLog('AI 助手变更清单已取消', 'warning');
+        }
+
+        document.getElementById('ai_chat_input').addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendAiMessage();
+            }
+        });
     </script>
 
 </body>

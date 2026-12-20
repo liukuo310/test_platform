@@ -345,6 +345,63 @@ AI_MODEL_CONFIG = {
 
 DEFAULT_MODEL_ID = "qwen-plus"
 
+# 模型读超时（秒）。接口用例生成的 prompt 很长，模型生成耗时可能超过 1 分钟，
+# 60 秒会误判为失败，这里放宽到 180 秒。
+AI_REQUEST_READ_TIMEOUT = 180
+
+
+class AIServiceError(Exception):
+    """
+    模型服务不可用（欠费、额度用尽、频控、密钥失效等）
+
+    message 为可直接展示给前端的中文提示，原始报错只写日志不外泄；
+    http_status 为该异常对应的接口返回状态码。
+    """
+
+    def __init__(self, message, http_status=502):
+        super().__init__(message)
+        self.http_status = http_status
+
+
+# 模型服务报错关键字 → (前端提示, 接口状态码)，顺序即优先级，命中即返回
+AI_ERROR_HINTS = (
+    ("arrearage", "模型服务账号已欠费，请到百炼控制台充值后再试", 429),
+    ("overdue", "模型服务账号已欠费，请到百炼控制台续费后再试", 429),
+    ("insufficientbalance", "模型服务账号余额不足，请充值后再试", 429),
+    ("free allocated", "模型服务免费额度已用完，请开通付费额度后再试", 429),
+    ("insufficient", "模型服务额度不足，请充值后再试", 429),
+    ("quota", "模型服务调用额度已用尽，请稍后再试或联系管理员", 429),
+    ("limit_requests", "模型服务请求过于频繁，请稍候片刻再试", 429),
+    ("rate-limit", "模型服务请求过于频繁，请稍候片刻再试", 429),
+    ("throttling", "模型服务请求过于频繁，请稍候片刻再试", 429),
+    ("invalid_api_key", "模型服务密钥无效，请联系管理员检查配置", 502),
+    ("model_not_found", "所选模型暂不可用，请换一个模型重试", 502),
+    ("data_inspection_failed", "内容未通过模型服务安全审核，请调整描述后重试", 400),
+)
+
+
+def _describe_ai_error(status, body):
+    """把模型服务的原始报错翻译成用户能看懂的提示，返回 (提示, 状态码)"""
+    text = str(body or "").lower()
+    for keyword, hint, http_status in AI_ERROR_HINTS:
+        if keyword in text:
+            return hint, http_status
+    if status in (401, 403):
+        return "模型服务密钥无效或无权限，请联系管理员检查配置", 502
+    if status == 429:
+        return "模型服务请求过于频繁，请稍候片刻再试", 429
+    if status >= 500:
+        return "模型服务暂时不可用，请稍后重试或更换模型", 502
+    return f"模型服务返回异常（HTTP {status}），请稍后重试或更换模型", 502
+
+
+def pop_ai_error_status(result, default=500):
+    """取出服务层回传的模型服务状态码，供视图决定接口状态码"""
+    try:
+        return int(result.pop("ai_error_status", None) or default)
+    except (TypeError, ValueError):
+        return default
+
 
 def get_model_choices():
     """返回给前端下拉列表使用的模型信息（不含 key / url）"""
@@ -434,7 +491,8 @@ class AITestCaseGenerator:
                     {
                         "name": "测试用例名称",
                         "annotation": "用例描述",
-                        "case_tag": "功能模块标签",
+                        "case_model": "所属模块，例如：登录模块、支付模块",
+                        "case_tag": "用例标签，例如：冒烟、正向、异常、边界",
                         "case_setup": "前置条件",
                         "case_teardown": "后置条件",
                         "case_steps": [
@@ -472,7 +530,8 @@ class AITestCaseGenerator:
                     "name": case_data.get("name", "自动生成的用例"),
                     "hoster_name": user_name,
                     "case_models": [],
-                    "case_tag": case_data.get("case_tag", "AI生成"),
+                    "case_model": case_data.get("case_model", "AI生成"),
+                    "case_tag": case_data.get("case_tag", ""),
                     "annotation": case_data.get("annotation", ""),
                     "case_setup": case_data.get("case_setup", ""),
                     "case_teardown": case_data.get("case_teardown", ""),
@@ -492,6 +551,8 @@ class AITestCaseGenerator:
                 "data": generated_cases
             }
 
+        except AIServiceError as e:
+            return {"success": False, "message": str(e), "ai_error_status": e.http_status}
         except Exception as e:
             logger.error(f"生成测试用例失败: {str(e)}", exc_info=True)
             return {
@@ -525,22 +586,40 @@ class AITestCaseGenerator:
                 self.api_url,
                 json=payload,
                 headers=headers,
-                timeout=60
+                # 连接 10 秒内建立即可；生成接口用例的 prompt 很长，模型生成本身可能几分钟，读超时给到 180 秒
+                timeout=(10, AI_REQUEST_READ_TIMEOUT)
             )
-            response.raise_for_status()
+
+            # 模型服务返回非 2xx：读取原始报错定位原因，只记日志，对外统一抛中文提示
+            if response.status_code != 200:
+                raw_error = (response.text or "")[:500]
+                hint, http_status = _describe_ai_error(response.status_code, raw_error)
+                logger.error(
+                    f"模型服务返回异常 HTTP {response.status_code}，模型={self.model}，"
+                    f"原始报错={raw_error}，前端提示={hint}"
+                )
+                raise AIServiceError(hint, http_status)
 
             result = response.json()
             return result["choices"][0]["message"]["content"]
 
+        except AIServiceError:
+            # 已翻译成用户可读的提示，直接上抛，不再套一层
+            raise
+        except requests.exceptions.Timeout:
+            # 超时属可预期的外部状况，只记一行，不打整段堆栈刷屏
+            logger.warning(f"调用 AI API 超时（读超时 {AI_REQUEST_READ_TIMEOUT}s），模型={self.model}")
+            raise AIServiceError(f"模型服务响应超时（超过 {AI_REQUEST_READ_TIMEOUT} 秒未返回），"
+                                 f"请稍后重试、换一个模型，或减少 PR 数量后再生成", 504)
         except requests.exceptions.RequestException as e:
-            logger.error(f"调用 AI API 网络请求失败: {str(e)}", exc_info=True)
-            raise Exception(f"AI API 调用失败: {str(e)}")
+            logger.warning(f"调用 AI API 网络请求失败: {type(e).__name__}: {str(e)[:200]}")
+            raise AIServiceError("无法连接模型服务，请检查网络后重试", 502)
         except KeyError as e:
             logger.error(f"解析 AI API 响应失败: {str(e)}", exc_info=True)
-            raise Exception(f"AI API 响应格式错误: {str(e)}")
+            raise AIServiceError("模型服务返回内容异常，请重试或更换模型", 502)
         except Exception as e:
             logger.error(f"调用 AI API 未知错误: {str(e)}", exc_info=True)
-            raise
+            raise AIServiceError("模型服务调用失败，请稍后重试", 502)
 
     def _parse_ai_response(self, response_text):
         """
@@ -718,7 +797,7 @@ def generate_test_case_view(request):
             return JsonResponse({
                 'status': 'failed',
                 'message': result['message']
-            }, status=500)
+            }, status=pop_ai_error_status(result))
 
     except json.JSONDecodeError:
         return JsonResponse({

@@ -9,6 +9,8 @@ from django.views.decorators.csrf import csrf_exempt
 
 from case_platform.ai_service import (
     AITestCaseGenerator,
+    AIServiceError,
+    pop_ai_error_status,
     fetch_pr_diffs,
     get_model_choices,
     MAX_PR_URLS,
@@ -234,6 +236,8 @@ def evaluate_coverage(cases_text, pr_text, model_id=None):
     except json.JSONDecodeError as e:
         logger.error(f"用例覆盖率评估响应解析失败: {e}")
         return {"success": False, "message": "AI 返回的数据格式不正确，请重试或更换模型", "data": None}
+    except AIServiceError as e:
+        return {"success": False, "message": str(e), "data": None, "ai_error_status": e.http_status}
     except Exception as e:
         logger.error(f"用例覆盖率评估失败: {e}", exc_info=True)
         return {"success": False, "message": f"评估失败: {e}", "data": None}
@@ -327,7 +331,8 @@ def evaluate_case_coverage(request):
             if pr_failed:
                 message += f"；其中 {len(pr_failed)} 个 PR 未能读取：" + "；".join(pr_failed)
             return JsonResponse({"status": "success", "message": message, "data": data})
-        return JsonResponse({"status": "failed", "message": result["message"]}, status=500)
+        return JsonResponse({"status": "failed", "message": result["message"]},
+                            status=pop_ai_error_status(result))
     except Exception as e:
         logger.error(f"用例覆盖率评估请求异常: {e}", exc_info=True)
         return JsonResponse({"status": "failed", "message": f"评估失败: {str(e)}"}, status=500)
