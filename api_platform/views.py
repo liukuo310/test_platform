@@ -81,6 +81,7 @@ def generate_api_case(request):
     from case_platform.ai_service import (fetch_pr_diffs, fetch_requirement_docs, MAX_PR_URLS,
                                           MAX_REQUIREMENT_URLS, AI_MODEL_CONFIG, DEFAULT_MODEL_ID)
     from api_platform.ai_api_service import generate_api_cases
+    from case_platform.ai_service import pop_ai_error_status
     if request.method != "POST":
         return JsonResponse({'message': '仅支持 POST 请求'}, status=405)
     try:
@@ -118,7 +119,8 @@ def generate_api_case(request):
             if pr_failed:
                 message += f"；其中 {len(pr_failed)} 个 PR 未能读取：" + '；'.join(pr_failed)
             return JsonResponse({'status': 'success', 'message': message, 'data': result['data']}, status=200)
-        return JsonResponse({'status': 'failed', 'message': result['message']}, status=500)
+        return JsonResponse({'status': 'failed', 'message': result['message']},
+                            status=pop_ai_error_status(result))
     except json.JSONDecodeError:
         return JsonResponse({'message': 'Invalid JSON format'}, status=400)
     except Exception as e:
@@ -204,6 +206,62 @@ def import_api_cases(request):
         return JsonResponse({'message': f'导入失败: {str(e)}'}, status=500)
 
 
+def create_suggested_api(request):
+    """把 AI 建议的新接口登记到接口管理（默认未发布）"""
+    if request.method != "POST":
+        return JsonResponse({'message': '仅支持 POST 请求'}, status=405)
+
+    def as_dict(val):
+        if isinstance(val, dict):
+            return val
+        if isinstance(val, str) and val.strip():
+            try:
+                parsed = json.loads(val)
+                return parsed if isinstance(parsed, dict) else {}
+            except json.JSONDecodeError:
+                return {}
+        return {}
+
+    try:
+        data = json.loads(request.body)
+        api_path = (data.get("api_path") or "").strip().strip('/')
+        if not api_path:
+            return JsonResponse({'status': 'failed', 'message': '该建议接口缺少接口地址，无法生成'}, status=400)
+        user_count = request.session.get("user_count")
+        if not user_count:
+            return JsonResponse({'message': '用户未登录'}, status=401)
+        user_name = User.objects.get(count=user_count).name
+        method = (data.get("method") or "GET").strip().upper()
+        if method not in ("GET", "POST", "PUT", "DELETE", "PATCH"):
+            return JsonResponse({'status': 'failed', 'message': f'不支持的请求方式: {method}'}, status=400)
+        # 与执行器的地址拼接规则对齐：域名以 / 结尾 + 路径不以 / 开头且以 / 结尾
+        api_path = f"{api_path}/"[:60]
+        exist = Api.objects.filter(api_path=api_path, method=method).first()
+        if exist:
+            return JsonResponse({'status': 'success', 'message': f'接口「{exist.name}」已存在，无需重复生成',
+                                 'api_id': exist.id, 'existed': True}, status=200)
+        api = Api.objects.create(
+            name=(data.get("api_name") or api_path)[:60],
+            hoster_name=user_name,
+            base_url="http://127.0.0.1:8000/",
+            api_path=api_path,
+            method=method,
+            headers=as_dict(data.get("headers")),
+            body=as_dict(data.get("body")),
+            params=as_dict(data.get("params")),
+            desc="AI 接口用例生成时建议的新接口",
+            publish=False,
+        )
+        return JsonResponse({'status': 'success', 'message': f'接口「{api.name}」已生成',
+                             'api_id': api.id}, status=201)
+    except json.JSONDecodeError:
+        return JsonResponse({'message': 'Invalid JSON format'}, status=400)
+    except User.DoesNotExist:
+        return JsonResponse({'message': '用户不存在'}, status=404)
+    except Exception as e:
+        return JsonResponse({'status': 'failed', 'message': f'接口生成失败: {str(e)}'}, status=500)
+
+
 @xframe_options_sameorigin
 def coverage_eval_view(request):
     """代码覆盖率评估页面：选用接口用例 + PR 的静态语义覆盖评估"""
@@ -233,7 +291,7 @@ def eval_case_options(request):
 
 def evaluate_coverage(request):
     """评估所选接口测试用例对 PR 内代码变更的覆盖程度（AI 静态语义评估，不运行代码）"""
-    from case_platform.ai_service import fetch_pr_diffs, MAX_PR_URLS, AI_MODEL_CONFIG, DEFAULT_MODEL_ID
+    from case_platform.ai_service import fetch_pr_diffs, MAX_PR_URLS, AI_MODEL_CONFIG, DEFAULT_MODEL_ID, pop_ai_error_status
     from api_platform.coverage_eval_service import build_cases_text, evaluate_coverage as run_eval
     if request.method != "POST":
         return JsonResponse({'message': '仅支持 POST 请求'}, status=405)
@@ -272,7 +330,8 @@ def evaluate_coverage(request):
             if pr_failed:
                 message += f"；其中 {len(pr_failed)} 个 PR 未能读取：" + '；'.join(pr_failed)
             return JsonResponse({'status': 'success', 'message': message, 'data': data}, status=200)
-        return JsonResponse({'status': 'failed', 'message': result['message']}, status=500)
+        return JsonResponse({'status': 'failed', 'message': result['message']},
+                            status=pop_ai_error_status(result))
     except json.JSONDecodeError:
         return JsonResponse({'message': 'Invalid JSON format'}, status=400)
     except Exception as e:

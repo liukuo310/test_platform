@@ -50,7 +50,8 @@ def create_test_case(request):
                         name=case_data.get('name'),
                         hoster_name=case_data.get('hoster_name'),
                         case_models=case_data.get('models', []),
-                        case_tag=case_data.get('tag'),
+                        case_model=case_data.get('case_model'),
+                        case_tag=case_data.get('case_tag'),
                         annotation=case_data.get('annotation'),
                         case_setup=case_data.get('case_setup'),
                         case_teardown=case_data.get('case_teardown'),
@@ -87,7 +88,8 @@ def create_test_case(request):
                 name=data.get('name'),
                 hoster_name=data.get('hoster_name'),
                 case_models=data.get('models', []),
-                case_tag=data.get('tag'),
+                case_model=data.get('case_model'),
+                case_tag=data.get('case_tag'),
                 annotation=data.get('annotation'),
                 case_setup=data.get('case_setup'),
                 case_teardown=data.get('case_teardown'),
@@ -183,8 +185,10 @@ def update_test_case(request):
                 test_case.hoster_name = data['hoster_name']
             if 'models' in data:
                 test_case.case_models = data['models']
-            if 'tag' in data:
-                test_case.case_tag = data['tag']
+            if 'case_model' in data:
+                test_case.case_model = data['case_model']
+            if 'case_tag' in data:
+                test_case.case_tag = data['case_tag']
             if 'annotation' in data:
                 test_case.annotation = data['annotation']
             if 'case_setup' in data:
@@ -227,15 +231,18 @@ def update_test_case(request):
 
 
 def get_filter_options(request):
-    """查询条件下拉选项：全量去重的作者与标签"""
+    """查询条件下拉选项：全量去重的作者、模块与标签"""
     hosters = TestCase.objects.exclude(hoster_name__isnull=True).exclude(hoster_name='') \
         .values_list('hoster_name', flat=True).distinct().order_by('hoster_name')
+    models_ = TestCase.objects.exclude(case_model__isnull=True).exclude(case_model='') \
+        .values_list('case_model', flat=True).distinct().order_by('case_model')
     tags = TestCase.objects.exclude(case_tag__isnull=True).exclude(case_tag='') \
         .values_list('case_tag', flat=True).distinct().order_by('case_tag')
     return JsonResponse({
         'status': 'success',
         'data': {
             'hosters': list(hosters),
+            'models': list(models_),
             'tags': list(tags)
         }
     })
@@ -271,7 +278,7 @@ def get_test_case(request):
             else:
                 query &= Q(case_id=-1)
         # 前端参数名与模型字段名的映射
-        field_alias = {"tag": "case_tag", "status": "exec_status__status"}
+        field_alias = {"status": "exec_status__status"}
         for key, value in query_params.items():
             if not value:
                 continue
@@ -344,8 +351,8 @@ def export_test_case(request):
                 query &= Q(case_id=int(query_id))
             else:
                 query &= Q(case_id=-1)
-        field_alias = {"tag": "case_tag", "status": "exec_status__status"}
-        for key in ("name", "hoster_name", "tag", "status"):
+        field_alias = {"status": "exec_status__status"}
+        for key in ("name", "hoster_name", "case_model", "case_tag", "status"):
             value = (query_params.get(key) or "").strip()
             if not value:
                 continue
@@ -357,7 +364,7 @@ def export_test_case(request):
                 'message': '当前没有查询结果，无法导出'
             })
 
-        headers = ["用例ID", "用例名称", "作者", "标签", "注释", "前置条件",
+        headers = ["用例ID", "用例名称", "作者", "模块", "标签", "注释", "前置条件",
                    "后置条件", "操作步骤", "断言", "执行状态", "更新时间", "最后更新人"]
         rows = []
         for case in cases:
@@ -381,7 +388,8 @@ def export_test_case(request):
             status_text = status.get("status", "") if isinstance(status, dict) else str(status)
             update_time = case.update_time.strftime("%Y-%m-%d %H:%M:%S") if case.update_time else ""
             rows.append([
-                case.case_id, case.name or "", case.hoster_name or "", case.case_tag or "",
+                case.case_id, case.name or "", case.hoster_name or "", case.case_model or "",
+                case.case_tag or "",
                 case.annotation or "", case.case_setup or "", case.case_teardown or "",
                 "\n".join(step_lines), asserts_text, status_text, update_time,
                 case.last_update_person or ""

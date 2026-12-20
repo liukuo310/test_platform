@@ -121,6 +121,24 @@
                     </button>
                 </div>
             </div>
+            <!-- AI 建议新增接口（无建议接口时整块隐藏） -->
+            <div id="suggest_api_section" class="hidden mb-5 border border-orange-200 bg-orange-50/60 rounded-xl p-5">
+                <div class="flex items-center justify-between flex-wrap gap-3 mb-3">
+                    <div class="flex items-center">
+                        <i class="fas fa-plug-circle-plus text-orange-500 text-xl mr-3"></i>
+                        <h3 class="text-lg font-bold text-gray-800">AI 建议新增接口</h3>
+                        <span class="ml-3 px-3 py-1 bg-orange-100 text-orange-700 rounded-full text-sm font-medium">共 <span id="suggest_api_count">0</span> 个</span>
+                    </div>
+                    <button type="button" id="create_all_apis_btn" class="px-5 py-2 bg-orange-500 hover:bg-orange-600 text-white rounded-lg shadow focus:outline-none focus:ring-2 focus:ring-orange-400 transition-all duration-200 flex items-center gap-2 text-sm">
+                        <i class="fas fa-bolt"></i> <span>一键生成全部接口</span>
+                    </button>
+                </div>
+                <p class="text-xs text-gray-600 mb-3">
+                    <i class="fas fa-info-circle mr-1"></i>这些接口在用例中被引用但平台尚未登记。生成后重新执行 AI 生成，步骤即可自动关联真实接口 ID。
+                </p>
+                <p id="suggest_api_tip" class="hidden text-xs text-orange-700 bg-orange-100 border border-orange-200 rounded-lg px-3 py-2 mb-3"></p>
+                <div id="suggest_api_list" class="space-y-2"></div>
+            </div>
             <p class="text-xs text-gray-500 mb-4"><i class="fas fa-info-circle mr-1"></i>标注「建议新接口」的步骤在导入时会自动登记为未发布接口；导入的用例默认未发布，可在用例管理中查看执行。</p>
             <div id="generated_cases_list" class="space-y-5"></div>
         </div>
@@ -266,6 +284,8 @@
         function renderGeneratedCases() {
             const listEl = document.getElementById('generated_cases_list');
             document.getElementById('generated_count').textContent = generatedCases.length;
+            suggestedApis = collectSuggestedApis();
+            renderSuggestedApis();
             listEl.innerHTML = '';
             generatedCases.forEach(function(c, idx) {
                 const steps = c.steps || [];
@@ -329,6 +349,159 @@
 
         document.getElementById('generate_btn').addEventListener('click', doGenerate);
         document.getElementById('regenerate_btn').addEventListener('click', doGenerate);
+
+        // ---------- AI 建议新增接口 ----------
+        let suggestedApis = [];
+        const DEFAULT_API_BASE = 'http://127.0.0.1:8000/';
+
+        function collectSuggestedApis() {
+            // 从所有用例步骤中收集 api_id 为 0 的步骤，按 方法+路径+名称 去重
+            const map = new Map();
+            generatedCases.forEach(function(c) {
+                (c.steps || []).forEach(function(s) {
+                    if (s.api_id && Number(s.api_id) !== 0) return;
+                    const method = String(s.method || 'GET').toUpperCase();
+                    const path = String(s.api_path || '').trim();
+                    const name = String(s.api_name || '').trim();
+                    const key = method + '|' + path + '|' + name;
+                    if (map.has(key)) return;
+                    map.set(key, {
+                        key: key,
+                        name: name || '未命名接口',
+                        method: method,
+                        path: path,
+                        params: s.params || {},
+                        headers: s.headers || {},
+                        body: s.body || {},
+                        created: false,
+                    });
+                });
+            });
+            return Array.from(map.values());
+        }
+
+        function renderSuggestedApis() {
+            const section = document.getElementById('suggest_api_section');
+            const listEl = document.getElementById('suggest_api_list');
+            document.getElementById('suggest_api_count').textContent = suggestedApis.length;
+            if (!suggestedApis.length) {
+                section.classList.add('hidden');
+                listEl.innerHTML = '';
+                return;
+            }
+            section.classList.remove('hidden');
+            listEl.innerHTML = suggestedApis.map(function(a, idx) {
+                const pathCell = a.path
+                    ? '<span class="font-mono text-xs break-all">' + escapeHtml(a.path) + '</span>'
+                    : '<span class="text-xs text-red-500"><i class="fas fa-triangle-exclamation mr-1"></i>缺少接口路径，无法生成</span>';
+                const btn = a.created
+                    ? '<span class="px-3 py-1.5 bg-green-100 text-green-700 rounded-lg text-xs font-medium"><i class="fas fa-check mr-1"></i>已生成</span>'
+                    : '<button type="button" class="create-api-btn px-3 py-1.5 bg-white border border-orange-300 hover:bg-orange-100 text-orange-700 rounded-lg text-xs font-medium transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed" data-idx="' + idx + '"' + (a.path ? '' : ' disabled') + '><i class="fas fa-wand-magic-sparkles mr-1"></i>生成接口</button>';
+                return `
+                    <div class="flex items-center justify-between gap-3 bg-white border border-orange-100 rounded-lg px-4 py-2.5">
+                        <div class="flex items-center gap-3 flex-wrap min-w-0">
+                            <span class="px-2 py-0.5 bg-gray-100 rounded text-xs font-mono">${escapeHtml(a.method)}</span>
+                            ${pathCell}
+                            <span class="text-sm text-gray-700 truncate">${escapeHtml(a.name)}</span>
+                        </div>
+                        <div class="flex-shrink-0">${btn}</div>
+                    </div>`;
+            }).join('');
+            listEl.querySelectorAll('.create-api-btn').forEach(function(btn) {
+                btn.addEventListener('click', function() {
+                    createSuggestedApi(Number(btn.dataset.idx), btn);
+                });
+            });
+            const allBtn = document.getElementById('create_all_apis_btn');
+            const pendingCount = suggestedApis.filter(function(a) { return !a.created && a.path; }).length;
+            allBtn.disabled = pendingCount === 0;
+            allBtn.classList.toggle('opacity-60', pendingCount === 0);
+            allBtn.classList.toggle('cursor-not-allowed', pendingCount === 0);
+            const tip = document.getElementById('suggest_api_tip');
+            if (tip) {
+                if (pendingCount > 0) {
+                    tip.classList.add('hidden');
+                } else {
+                    const allNoPath = suggestedApis.every(function(a) { return !a.path; });
+                    tip.textContent = allNoPath
+                        ? '这些建议接口都没有返回接口路径，无法登记。请点「重新生成」重试；若仍无路径，请到接口管理中手动登记对应接口。'
+                        : '全部接口均已生成。';
+                    tip.classList.remove('hidden');
+                }
+            }
+        }
+
+        async function createSuggestedApi(idx, btn) {
+            const api = suggestedApis[idx];
+            if (!api || api.created) return;
+            if (!api.path) {
+                showError('该建议接口缺少路径，无法生成');
+                return;
+            }
+            if (btn) setBtnLoading(btn, true, '生成中…');
+            try {
+                const resp = await fetch('/api_platform/create_suggested_api/', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        api_name: api.name,
+                        api_path: api.path,
+                        method: api.method,
+                        params: api.params,
+                        headers: api.headers,
+                        body: api.body,
+                    })
+                });
+                const json = await resp.json();
+                if (!resp.ok || json.status === 'failed') {
+                    showError(json.message || '接口生成失败');
+                    return;
+                }
+                api.created = true;
+                if (json.existed) api.existed = true;
+                renderSuggestedApis();
+            } catch (e) {
+                showError('请求失败：' + e.message);
+            }
+        }
+
+        document.getElementById('create_all_apis_btn').addEventListener('click', async function() {
+            const pending = suggestedApis.map(function(a, i) { return { a: a, i: i }; })
+                .filter(function(x) { return !x.a.created && x.a.path; });
+            if (!pending.length) {
+                showError('没有可生成的接口');
+                return;
+            }
+            const btn = this;
+            setBtnLoading(btn, true, '生成中…');
+            let ok = 0, fail = 0;
+            for (let i = 0; i < pending.length; i++) {
+                const api = pending[i].a;
+                try {
+                    const resp = await fetch('/api_platform/create_suggested_api/', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            api_name: api.name,
+                            api_path: api.path,
+                            method: api.method,
+                            params: api.params,
+                            headers: api.headers,
+                            body: api.body,
+                        })
+                    });
+                    const json = await resp.json();
+                    if (resp.ok && json.status !== 'failed') { api.created = true; ok++; }
+                    else fail++;
+                } catch (e) {
+                    fail++;
+                }
+            }
+            setBtnLoading(btn, false);
+            renderSuggestedApis();
+            if (ok) alert('已生成 ' + ok + ' 个接口' + (fail ? '，' + fail + ' 个失败' : '') + '。建议重新生成用例，让步骤自动关联真实接口。');
+            else showError('接口生成失败，请稍后重试');
+        });
 
         // ---------- 确认导入 ----------
         document.getElementById('confirm_create_btn').addEventListener('click', async function() {

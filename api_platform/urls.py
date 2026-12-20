@@ -10,6 +10,7 @@ urlpatterns = [
     path('ai_api_complete/', views.ai_api_complete_view, name='ai_api_complete'),
     path('generate_api_case/', views.generate_api_case, name='generate_api_case'),
     path('import_api_cases/', views.import_api_cases, name='import_api_cases'),
+    path('create_suggested_api/', views.create_suggested_api, name='create_suggested_api'),
     # 代码覆盖率评估（选用接口用例 + PR 静态评估）
     path('coverage_eval/', views.coverage_eval_view, name='coverage_eval'),
     path('eval_case_options/', views.eval_case_options, name='eval_case_options'),

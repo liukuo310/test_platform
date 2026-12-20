@@ -5,7 +5,8 @@ class TestCase(models.Model):
     name = models.CharField(max_length=60, verbose_name="用例名称")
     hoster_name = models.CharField(max_length=60, verbose_name="作者名称")
     case_models = models.JSONField(verbose_name="用例步骤", null=True, blank=True, default=list)
-    case_tag = models.CharField(max_length=60, verbose_name="用例标签", null=True)
+    case_model = models.CharField(max_length=60, verbose_name="用例模块", null=True, blank=True)
+    case_tag = models.CharField(max_length=60, verbose_name="用例标签", null=True, blank=True)
     annotation = models.CharField(max_length=60, verbose_name="用例注释")
     case_setup = models.CharField(max_length=60, verbose_name="用例前置条件", null=True)
     case_teardown = models.CharField(max_length=60, verbose_name="用例后置条件", null=True)
@@ -21,6 +22,7 @@ class TestCase(models.Model):
             "name": self.name,
             "hoster_name": self.hoster_name,
             "case_models": self.case_models,
+            "case_model": self.case_model,
             "case_tag": self.case_tag,
             "annotation": self.annotation,
             "case_setup": self.case_setup,

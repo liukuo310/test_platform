@@ -311,7 +311,7 @@
                 <h2 class="text-lg font-bold text-gray-800">查询条件</h2>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4">
                 <div>
                     <label for="query_id" class="block text-xs font-semibold text-gray-500 mb-1.5">用例ID</label>
                     <input type="number" id="query_id" min="1" placeholder="输入用例ID" class="search-input w-full px-3.5 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm">
@@ -327,8 +327,14 @@
                     </select>
                 </div>
                 <div>
-                    <label for="query_tag" class="block text-xs font-semibold text-gray-500 mb-1.5">标签</label>
+                    <label for="query_tag" class="block text-xs font-semibold text-gray-500 mb-1.5">模块</label>
                     <select id="query_tag" class="search-input w-full px-3.5 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm">
+                        <option value="">全部</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="query_label" class="block text-xs font-semibold text-gray-500 mb-1.5">标签</label>
+                    <select id="query_label" class="search-input w-full px-3.5 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm">
                         <option value="">全部</option>
                     </select>
                 </div>
@@ -378,6 +384,7 @@
                             <th class="px-6 py-3.5 text-left text-xs font-semibold text-gray-500 tracking-wider">ID</th>
                             <th class="px-6 py-3.5 text-left text-xs font-semibold text-gray-500 tracking-wider">用例名称</th>
                             <th class="px-6 py-3.5 text-left text-xs font-semibold text-gray-500 tracking-wider">作者</th>
+                            <th class="px-6 py-3.5 text-left text-xs font-semibold text-gray-500 tracking-wider">模块</th>
                             <th class="px-6 py-3.5 text-left text-xs font-semibold text-gray-500 tracking-wider">标签</th>
                             <th class="px-6 py-3.5 text-left text-xs font-semibold text-gray-500 tracking-wider">执行状态</th>
                             <th class="px-6 py-3.5 text-left text-xs font-semibold text-gray-500 tracking-wider">更新时间</th>
@@ -386,7 +393,7 @@
                     </thead>
                     <tbody id="case_list_body" class="bg-white divide-y divide-gray-100">
                         <tr>
-                            <td colspan="7" class="px-6 py-14 text-center">
+                            <td colspan="8" class="px-6 py-14 text-center">
                                 <div class="w-16 h-16 mx-auto rounded-full bg-gray-50 flex items-center justify-center mb-3">
                                     <i class="fas fa-inbox text-3xl text-gray-300"></i>
                                 </div>
@@ -473,10 +480,14 @@
                     </div>
                 </div>
 
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
                     <div>
-                        <label for="create_tag" class="block text-sm font-medium text-gray-700 mb-1">标签</label>
-                        <input type="text" id="create_tag" class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm" placeholder="例如：冒烟测试、回归测试">
+                        <label for="create_tag" class="block text-sm font-medium text-gray-700 mb-1">模块</label>
+                        <input type="text" id="create_tag" class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm" placeholder="例如：登录模块、支付模块">
+                    </div>
+                    <div>
+                        <label for="create_label" class="block text-sm font-medium text-gray-700 mb-1">标签</label>
+                        <input type="text" id="create_label" class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm" placeholder="例如：冒烟、正向、异常">
                     </div>
                     <div>
                         <label for="create_annotation" class="block text-sm font-medium text-gray-700 mb-1">注释</label>
@@ -518,16 +529,34 @@
                 </div>
 
                 <div class="mb-6">
-                    <label class="block text-sm font-medium text-gray-700 mb-2">断言规则（JSON格式）</label>
-                    <textarea id="create_case_asserts" rows="5" class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm font-mono" placeholder='例如：[{"field": "code", "expected": 200, "operator": "=="}]'></textarea>
-                    <p class="text-xs text-gray-500 mt-1">请输入JSON格式的数组，每个元素包含 field、expected、operator</p>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">断言规则</label>
+
+                    <!-- 可视化断言编辑器 -->
+                    <div id="create_asserts_editor" class="assert-editor space-y-2"></div>
+
+                    <button type="button" id="add_create_assert_btn" class="mt-2 w-full py-2 border-2 border-dashed border-emerald-200 text-emerald-600 rounded-lg hover:bg-emerald-50 hover:border-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-400 transition text-sm font-medium">
+                        <i class="fas fa-plus-circle mr-1"></i> 添加断言
+                    </button>
+
+                    <!-- 隐藏的JSON存储框（用于表单提交） -->
+                    <textarea id="create_case_asserts" rows="1" class="hidden"></textarea>
+
+                    <p class="text-xs text-gray-500 mt-2">
+                        <i class="fas fa-info-circle mr-1"></i>
+                        每条断言由「校验字段 + 判断条件 + 期望值」组成；选择"为空/不为空/存在/不存在"时无需填期望值；只想写文字结论时选"文本描述"
+                    </p>
                 </div>
 
 
                 <div class="mb-6">
-                    <label class="block text-sm font-medium text-gray-700 mb-2">执行状态（JSON格式）</label>
-                    <textarea id="create_exec_status" rows="3" class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm font-mono" placeholder='{"1.0版本": "通过", "2.0版本": "不通过"}'></textarea>
-                    <p class="text-xs text-gray-500 mt-1">请输入JSON格式的键值对，例如：{"1.0版本": "通过", "2.0版本": "不通过"}</p>
+                    <label for="create_exec_status" class="block text-sm font-medium text-gray-700 mb-2">执行状态</label>
+                    <select id="create_exec_status" class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 sm:text-sm">
+                        <option value="待执行" selected>待执行</option>
+                        <option value="通过">通过</option>
+                        <option value="不通过">不通过</option>
+                        <option value="阻塞">阻塞</option>
+                    </select>
+                    <p class="text-xs text-gray-500 mt-1">下拉选择即可，无需填写 JSON</p>
                 </div>
 
                 <div class="flex justify-end gap-3 pt-4 border-t border-gray-100">
@@ -571,10 +600,14 @@
                     </div>
                 </div>
 
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
                     <div>
-                        <label for="edit_tag" class="block text-sm font-medium text-gray-700 mb-1">标签</label>
+                        <label for="edit_tag" class="block text-sm font-medium text-gray-700 mb-1">模块</label>
                         <input type="text" id="edit_tag" class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                    </div>
+                    <div>
+                        <label for="edit_label" class="block text-sm font-medium text-gray-700 mb-1">标签</label>
+                        <input type="text" id="edit_label" class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm" placeholder="例如：冒烟、正向、异常">
                     </div>
                     <div>
                         <label for="edit_annotation" class="block text-sm font-medium text-gray-700 mb-1">注释</label>
@@ -616,15 +649,33 @@
                 </div>
 
                 <div class="mb-6">
-                    <label class="block text-sm font-medium text-gray-700 mb-2">断言规则（JSON格式）</label>
-                    <textarea id="edit_case_asserts" rows="5" class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm font-mono" placeholder='例如：[{"field": "code", "expected": 200, "operator": "=="}, {"field": "message", "expected": "success", "operator": "=="}]'></textarea>
-                    <p class="text-xs text-gray-500 mt-1">请输入JSON格式的数组，每个元素包含 field（字段名）、expected（期望值）、operator（比较运算符）</p>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">断言规则</label>
+
+                    <!-- 可视化断言编辑器 -->
+                    <div id="edit_asserts_editor" class="assert-editor space-y-2"></div>
+
+                    <button type="button" id="add_edit_assert_btn" class="mt-2 w-full py-2 border-2 border-dashed border-emerald-200 text-emerald-600 rounded-lg hover:bg-emerald-50 hover:border-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-400 transition text-sm font-medium">
+                        <i class="fas fa-plus-circle mr-1"></i> 添加断言
+                    </button>
+
+                    <!-- 隐藏的JSON存储框（用于表单提交） -->
+                    <textarea id="edit_case_asserts" rows="1" class="hidden"></textarea>
+
+                    <p class="text-xs text-gray-500 mt-2">
+                        <i class="fas fa-info-circle mr-1"></i>
+                        每条断言由「校验字段 + 判断条件 + 期望值」组成；选择"为空/不为空/存在/不存在"时无需填期望值；只想写文字结论时选"文本描述"
+                    </p>
                 </div>
 
                 <div class="mb-6">
-                    <label class="block text-sm font-medium text-gray-700 mb-2">执行状态（JSON格式）</label>
-                    <textarea id="edit_exec_status" rows="3" class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm font-mono"></textarea>
-                    <p class="text-xs text-gray-500 mt-1">请输入JSON格式的键值对</p>
+                    <label for="edit_exec_status" class="block text-sm font-medium text-gray-700 mb-2">执行状态</label>
+                    <select id="edit_exec_status" class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 sm:text-sm">
+                        <option value="待执行" selected>待执行</option>
+                        <option value="通过">通过</option>
+                        <option value="不通过">不通过</option>
+                        <option value="阻塞">阻塞</option>
+                    </select>
+                    <p class="text-xs text-gray-500 mt-1">下拉选择即可，无需填写 JSON</p>
                 </div>
 
                 <div class="flex justify-end gap-3 pt-4 border-t border-gray-100">
@@ -678,11 +729,45 @@ $(document).ready(function () {
         syncStepsToHiddenField();
     });
 
+    // ==================== 断言编辑器相关 ====================
+
+    $("#add_create_assert_btn").click(function() {
+        addAssertRow("#create_asserts_editor");
+    });
+
+    $("#add_edit_assert_btn").click(function() {
+        addAssertRow("#edit_asserts_editor");
+    });
+
+    // 删除断言（事件委托）
+    $(document).on('click', '.assert-delete-btn', function() {
+        var $editor = $(this).closest('.assert-editor');
+        $(this).closest('.assert-item').remove();
+        if ($editor.children().length === 0) {
+            addAssertRow('#' + $editor.attr('id'));
+        }
+        syncAssertsToHiddenField();
+    });
+
+    // 切换判断条件：联动启用/禁用输入框
+    $(document).on('change', '.assert-op-select', function() {
+        applyAssertOperatorState($(this).closest('.assert-item'));
+        syncAssertsToHiddenField();
+    });
+
+    // 断言输入变化实时同步
+    $(document).on('input', '.assert-field-input, .assert-expected-input', function() {
+        syncAssertsToHiddenField();
+    });
+
     // ==================== 创建用例相关 ====================
 
     // 打开创建用例弹窗
     $("#create_case_btn").click(function () {
         $("#createCaseModal").css("display", "block");
+        if ($("#create_asserts_editor").children().length === 0) {
+            addAssertRow("#create_asserts_editor");
+        }
     });
 
     // 关闭创建用例弹窗
@@ -690,23 +775,16 @@ $(document).ready(function () {
         $("#createCaseModal").css("display", "none");
         $("#create_case_form")[0].reset();
         $("#create_steps_editor").empty();
+        $("#create_asserts_editor").empty();
+        $("#create_case_asserts").val("");
     });
 
     // 提交创建用例表单
     $("#create_case_form").submit(function (e) {
         e.preventDefault();
 
-        var execStatusText = $("#create_exec_status").val().trim();
-        var execStatus = {};
-
-        if (execStatusText) {
-            try {
-                execStatus = JSON.parse(execStatusText);
-            } catch (e) {
-                alert("执行状态JSON格式错误，请检查输入");
-                return;
-            }
-        }
+        var execStatusVal = ($("#create_exec_status").val() || "").trim();
+        var execStatus = execStatusVal ? { status: execStatusVal } : {};
 
         var caseStepsText = $("#create_case_steps").val().trim();
         var caseSteps = [];
@@ -721,26 +799,22 @@ $(document).ready(function () {
         }
 
         var caseAssertsText = $("#create_case_asserts").val().trim();
-        var caseAsserts = [];
 
-        if (caseAssertsText) {
-            try {
-                caseAsserts = JSON.parse(caseAssertsText);
-            } catch (e) {
-                alert("断言规则JSON格式错误，请检查输入");
-                return;
-            }
+        if (caseAssertsText.length > 1000) {
+            alert("断言规则内容过长（超过 1000 字符），请减少断言条数或精简文本");
+            return;
         }
 
         var postData = {
             name: $("#create_name").val(),
             hoster_name: $("#create_hoster_name").val(),
-            tag: $("#create_tag").val(),
+            case_model: $("#create_tag").val(),
+            case_tag: $("#create_label").val(),
             annotation: $("#create_annotation").val(),
             case_setup: $("#create_case_setup").val(),
             case_teardown: $("#create_case_teardown").val(),
             case_steps: caseSteps,
-            case_asserts: caseAsserts,
+            case_asserts: caseAssertsText,
             exec_status: execStatus,
             last_update_person: $("#create_hoster_name").val()
         };
@@ -786,7 +860,8 @@ $(document).ready(function () {
             query_case_id: $("#query_id").val().trim(),
             name: $("#query_name").val(),
             hoster_name: $("#query_hoster").val(),
-            tag: $("#query_tag").val(),
+            case_model: $("#query_tag").val(),
+            case_tag: $("#query_label").val(),
             status: $("#query_status").val()
         };
         var query = Object.keys(params).map(function (k) {
@@ -801,6 +876,7 @@ $(document).ready(function () {
         $("#query_name").val("");
         $("#query_hoster").val("");
         $("#query_tag").val("");
+        $("#query_label").val("");
         $("#query_status").val("");
         currentPage = 1;
         performQuery();
@@ -864,23 +940,19 @@ $(document).ready(function () {
         $("#edit_case_form")[0].reset();
         $("#edit_steps_editor").empty();
         $("#edit_case_steps").val("");
+        $("#edit_asserts_editor").empty();
+        $("#edit_case_asserts").val("");
     });
 
     // 提交编辑表单
     $("#edit_case_form").submit(function (e) {
         e.preventDefault();
 
-        var execStatusText = $("#edit_exec_status").val().trim();
-        var execStatus = {};
+        // 先按编辑器最新内容同步断言，避免输入未触发同步时漏存
+        syncAssertsToHiddenField();
 
-        if (execStatusText) {
-            try {
-                execStatus = JSON.parse(execStatusText);
-            } catch (e) {
-                alert("执行状态JSON格式错误，请检查输入");
-                return;
-            }
-        }
+        var execStatusVal = ($("#edit_exec_status").val() || "").trim();
+        var execStatus = execStatusVal ? { status: execStatusVal } : {};
 
         var caseStepsText = $("#edit_case_steps").val().trim();
         var caseSteps = [];
@@ -895,27 +967,23 @@ $(document).ready(function () {
         }
 
         var caseAssertsText = $("#edit_case_asserts").val().trim();
-        var caseAsserts = [];
 
-        if (caseAssertsText) {
-            try {
-                caseAsserts = JSON.parse(caseAssertsText);
-            } catch (e) {
-                alert("断言规则JSON格式错误，请检查输入");
-                return;
-            }
+        if (caseAssertsText.length > 1000) {
+            alert("断言规则内容过长（超过 1000 字符），请减少断言条数或精简文本");
+            return;
         }
 
         var postData = {
             case_id: parseInt($("#edit_case_id").val()),
             name: $("#edit_name").val(),
             hoster_name: $("#edit_hoster_name").val(),
-            tag: $("#edit_tag").val(),
+            case_model: $("#edit_tag").val(),
+            case_tag: $("#edit_label").val(),
             annotation: $("#edit_annotation").val(),
             case_setup: $("#edit_case_setup").val(),
             case_teardown: $("#edit_case_teardown").val(),
             case_steps: caseSteps,
-            case_asserts: caseAsserts,
+            case_asserts: caseAssertsText,
             exec_status: execStatus,
             last_update_person: $("#edit_hoster_name").val()
         };
@@ -1004,7 +1072,8 @@ $(document).ready(function () {
                     $("#edit_case_id").val(data.case_id);
                     $("#edit_name").val(data.name);
                     $("#edit_hoster_name").val(data.hoster_name);
-                    $("#edit_tag").val(data.case_tag || "");
+                    $("#edit_tag").val(data.case_model || "");
+                    $("#edit_label").val(data.case_tag || "");
                     $("#edit_annotation").val(data.annotation || "");
                     $("#edit_case_setup").val(data.case_setup || "");
                     $("#edit_case_teardown").val(data.case_teardown || "");
@@ -1025,17 +1094,19 @@ $(document).ready(function () {
                         $("#edit_case_steps").val("");
                     }
 
-                    if (data.case_asserts && Array.isArray(data.case_asserts) && data.case_asserts.length > 0) {
-                        $("#edit_case_asserts").val(JSON.stringify(data.case_asserts, null, 2));
-                    } else {
-                        $("#edit_case_asserts").val("");
-                    }
+                    // 断言回显：JSON 数组 / 历史文本自动还原为断言行
+                    loadAssertsToEditor("#edit_asserts_editor", data.case_asserts);
 
-                    if (data.exec_status && Object.keys(data.exec_status).length > 0) {
-                        $("#edit_exec_status").val(JSON.stringify(data.exec_status, null, 2));
-                    } else {
-                        $("#edit_exec_status").val("");
+                    // 执行状态下拉回填：取 status 值，兼容旧键名取第一个枚举内取值
+                    var execVal = "";
+                    if (data.exec_status && typeof data.exec_status === 'object') {
+                        execVal = data.exec_status.status || "";
+                        if (!execVal) {
+                            var firstVal = Object.values(data.exec_status)[0];
+                            execVal = ["待执行", "通过", "不通过", "阻塞"].indexOf(firstVal) >= 0 ? firstVal : "";
+                        }
                     }
+                    $("#edit_exec_status").val(execVal || "待执行");
 
                     $("#editCaseModal").css("display", "block");
                 }
@@ -1068,7 +1139,8 @@ function refreshQueryFilterOptions() {
             if (response.status !== 'success' || !response.data) return;
             var filters = [
                 { id: "#query_hoster", values: response.data.hosters || [] },
-                { id: "#query_tag", values: response.data.tags || [] }
+                { id: "#query_tag", values: response.data.models || [] },
+                { id: "#query_label", values: response.data.tags || [] }
             ];
             filters.forEach(function (f) {
                 var select = $(f.id);
@@ -1091,6 +1163,7 @@ function performQuery() {
     var queryName = $("#query_name").val();
     var queryHoster = $("#query_hoster").val();
     var queryTag = $("#query_tag").val();
+    var queryLabel = $("#query_label").val();
     var queryStatus = $("#query_status").val();
 
     $.ajax({
@@ -1103,7 +1176,8 @@ function performQuery() {
             query_case_id: $("#query_id").val().trim(),
             name: queryName,
             hoster_name: queryHoster,
-            tag: queryTag,
+            case_model: queryTag,
+            case_tag: queryLabel,
             status: queryStatus
         }),
         beforeSend: function(xhr, settings) {
@@ -1157,7 +1231,7 @@ function renderCaseList(data) {
     tbody.empty();
 
     if (data.length === 0) {
-        tbody.append('<tr><td colspan="7" class="px-6 py-14 text-center">' +
+        tbody.append('<tr><td colspan="8" class="px-6 py-14 text-center">' +
             '<div class="w-16 h-16 mx-auto rounded-full bg-gray-50 flex items-center justify-center mb-3">' +
             '<i class="fas fa-inbox text-3xl text-gray-300"></i></div>' +
             '<p class="text-gray-400 text-sm">没有找到匹配的用例</p></td></tr>');
@@ -1168,6 +1242,7 @@ function renderCaseList(data) {
         var row = $('<tr class="table-row-hover"></tr>');
         var name = escapeHtml(item.name || '');
         var hoster = escapeHtml(item.hoster_name || '');
+        var model = escapeHtml(item.case_model || '');
         var tag = escapeHtml(item.case_tag || '');
 
         // ID
@@ -1186,12 +1261,19 @@ function renderCaseList(data) {
         }
         row.append('<td class="px-6 py-3.5 whitespace-nowrap text-sm">' + hosterHtml + '</td>');
 
-        // 标签
-        var tagHtml = tag ?
+        // 模块
+        var tagHtml = model ?
             '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-600 border border-indigo-100">' +
-            '<i class="fas fa-tag mr-1"></i>' + tag + '</span>' :
+            '<i class="fas fa-layer-group mr-1"></i>' + model + '</span>' :
             '<span class="text-gray-300">-</span>';
         row.append('<td class="px-6 py-3.5 whitespace-nowrap text-sm">' + tagHtml + '</td>');
+
+        // 标签
+        var labelHtml = tag ?
+            '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-600 border border-emerald-100">' +
+            '<i class="fas fa-tag mr-1"></i>' + tag + '</span>' :
+            '<span class="text-gray-300">-</span>';
+        row.append('<td class="px-6 py-3.5 whitespace-nowrap text-sm">' + labelHtml + '</td>');
 
         // 执行状态（显示第一个状态）
         var statusHtml = '<span class="text-gray-300">-</span>';
@@ -1474,5 +1556,140 @@ function loadStepsToEditor(editorId, steps) {
     } else {
         console.log("步骤数据为空或不是数组");
     }
+}
+
+// ==================== 断言编辑器辅助函数 ====================
+
+// 判断条件枚举：value -> 显示文案
+var ASSERT_OPERATORS = [
+    { value: "==", label: "等于" },
+    { value: "!=", label: "不等于" },
+    { value: ">", label: "大于" },
+    { value: ">=", label: "大于等于" },
+    { value: "<", label: "小于" },
+    { value: "<=", label: "小于等于" },
+    { value: "contains", label: "包含" },
+    { value: "not_contains", label: "不包含" },
+    { value: "in", label: "属于枚举值" },
+    { value: "regex", label: "正则匹配" },
+    { value: "is_empty", label: "为空", noValue: true },
+    { value: "is_not_empty", label: "不为空", noValue: true },
+    { value: "exists", label: "存在", noValue: true },
+    { value: "not_exists", label: "不存在", noValue: true },
+    { value: "text", label: "文本描述", noField: true }
+];
+// 无需期望值的条件
+var ASSERT_NO_VALUE_OPS = ["is_empty", "is_not_empty", "exists", "not_exists"];
+
+function assertOpOptionsHtml(selected) {
+    return ASSERT_OPERATORS.map(function (op) {
+        var sel = op.value === selected ? " selected" : "";
+        return '<option value="' + op.value + '"' + sel + '>' + op.label + '</option>';
+    }).join("");
+}
+
+// 添加一条断言行（两个弹窗共用，editorId 形如 "#create_asserts_editor"）
+function addAssertRow(editorId, assertData) {
+    assertData = assertData || {};
+    var field = assertData.text !== undefined ? '' : (assertData.field || '');
+    var operator = assertData.operator || (assertData.text !== undefined ? 'text' : '==');
+    var expected = assertData.text !== undefined ? assertData.text : (assertData.expected !== undefined && assertData.expected !== null ? String(assertData.expected) : '');
+    var noValue = ASSERT_NO_VALUE_OPS.indexOf(operator) >= 0;
+    var isText = operator === 'text';
+
+    var rowHtml = '<div class="assert-item flex items-center gap-2">' +
+        '<input type="text" class="assert-field-input flex-1 min-w-0 px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 sm:text-sm" placeholder="校验字段（如：code、data.token）" value="' + escapeHtml(field) + '"' + (isText ? ' disabled' : '') + '>' +
+        '<select class="assert-op-select w-32 px-2 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 sm:text-sm bg-white">' + assertOpOptionsHtml(operator) + '</select>' +
+        '<input type="text" class="assert-expected-input flex-1 min-w-0 px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-green-500 sm:text-sm" placeholder="期望值（如：200、success）" value="' + escapeHtml(expected) + '"' + (noValue ? ' disabled' : '') + '>' +
+        '<button type="button" class="assert-delete-btn text-gray-400 hover:text-red-500 px-2 py-2 transition" title="删除此断言"><i class="fas fa-trash-alt"></i></button>' +
+        '</div>';
+
+    $(editorId).append(rowHtml);
+    syncAssertsToHiddenField();
+}
+
+// 条件切换时启用/禁用字段与期望值输入框
+function applyAssertOperatorState($item) {
+    var op = $item.find('.assert-op-select').val();
+    $item.find('.assert-field-input').prop('disabled', op === 'text');
+    $item.find('.assert-expected-input').prop('disabled', ASSERT_NO_VALUE_OPS.indexOf(op) >= 0);
+}
+
+// 把编辑器内容序列化为提交值（字符串：空=无断言；单个文本断言存原文；其余存 JSON 数组字符串）
+function serializeAssertRows(editorId) {
+    var items = [];
+    $(editorId + ' .assert-item').each(function () {
+        var op = $(this).find('.assert-op-select').val();
+        if (op === 'text') {
+            var t = ($(this).find('.assert-expected-input').val() || '').trim();
+            if (t) items.push({ text: t });
+            return;
+        }
+        var field = ($(this).find('.assert-field-input').val() || '').trim();
+        if (!field && ASSERT_NO_VALUE_OPS.indexOf(op) < 0) return;
+        if (!field) return;
+        var item = { field: field, operator: op };
+        if (ASSERT_NO_VALUE_OPS.indexOf(op) < 0) {
+            var v = ($(this).find('.assert-expected-input').val() || '').trim();
+            if (/^-?\d+(\.\d+)?$/.test(v)) { v = Number(v); }
+            item.expected = v;
+        }
+        items.push(item);
+    });
+
+    if (items.length === 0) return "";
+    if (items.length === 1 && items[0].text !== undefined) return items[0].text;
+    return JSON.stringify(items);
+}
+
+function syncAssertsToHiddenField() {
+    $("#create_case_asserts").val(serializeAssertRows("#create_asserts_editor"));
+    $("#edit_case_asserts").val(serializeAssertRows("#edit_asserts_editor"));
+}
+
+// 编辑回显：把库里的断言（JSON 数组字符串 / 历史文本 / 空）还原成断言行
+function loadAssertsToEditor(editorId, asserts) {
+    var editor = $(editorId);
+    editor.empty();
+
+    var rows = [];
+    if (asserts === null || asserts === undefined || asserts === "") {
+        // 空：给一行空行方便直接填
+        addAssertRow(editorId);
+        return;
+    }
+
+    var parsed = null;
+    if (Array.isArray(asserts)) {
+        parsed = asserts;
+    } else if (typeof asserts === 'string') {
+        var s = asserts.trim();
+        if (s.indexOf('[') === 0) {
+            try {
+                var p = JSON.parse(s);
+                if (Array.isArray(p)) parsed = p;
+            } catch (e) { /* 解析失败按文本处理 */ }
+        }
+        if (!parsed) {
+            // 历史文本断言：按分号/换行拆成文本描述行
+            parsed = s.split(/[；;\n]+/).map(function (t) { return t.trim(); }).filter(Boolean)
+                .map(function (t) { return { text: t }; });
+        }
+    }
+
+    (parsed || []).forEach(function (item) {
+        if (item === null || item === undefined) return;
+        if (typeof item === 'string') { rows.push({ text: item }); return; }
+        if (item.text !== undefined) { rows.push({ text: String(item.text) }); return; }
+        var known = ASSERT_OPERATORS.some(function (op) { return op.value === item.operator; });
+        if (!known && item.operator) {
+            rows.push({ text: (item.field || '') + ' ' + item.operator + ' ' + (item.expected !== undefined ? item.expected : '') });
+        } else {
+            rows.push({ field: item.field || '', operator: item.operator || '==', expected: item.expected });
+        }
+    });
+
+    if (rows.length === 0) { addAssertRow(editorId); return; }
+    rows.forEach(function (r) { addAssertRow(editorId, r); });
 }
 </script>
