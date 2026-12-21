@@ -13,6 +13,92 @@ from case_platform.ai_service import generate_test_case_view, get_model_choices
 logger = logging.getLogger(__name__)
 
 
+# 需要校验长度的文本字段：字段名 -> 前端展示名
+CASE_TEXT_FIELDS = (
+    ('name', '用例名称'),
+    ('hoster_name', '负责人'),
+    ('case_model', '模块'),
+    ('case_tag', '标签'),
+    ('annotation', '用例描述'),
+    ('case_setup', '前置条件'),
+    ('case_teardown', '后置条件'),
+    ('case_asserts', '预期结果'),
+    ('last_update_person', '最后修改人'),
+)
+
+
+def _case_field_limits():
+    """字段名 -> 允许的最大字符数，取自模型定义，保证前后端口径一致"""
+    field_map = {field.name: field for field in TestCase._meta.get_fields()}
+    return {
+        key: getattr(field_map[key], 'max_length', None)
+        for key, _label in CASE_TEXT_FIELDS
+        if getattr(field_map.get(key), 'max_length', None)
+    }
+
+
+def _check_case_fields(case_data, case_index=None, case_name=None):
+    """
+    按模型字段定义校验文本长度，返回超长字段清单（不修改、不裁剪数据）
+
+    AI 生成的说明、前置条件等容易超出数据库列长度，直接入库会抛
+    DataError(1406) 变成 500。这里提前校验，把超长项返回给前端标红，
+    由用户自己改短后再提交。
+    """
+    limits = _case_field_limits()
+    overflow = []
+    for key, label in CASE_TEXT_FIELDS:
+        if key not in case_data:
+            continue
+        value = case_data.get(key)
+        if value is None or value == '':
+            continue
+        # 步骤、断言这类结构化字段由 JSONField 承载，或前端会拼成字符串，不按文本长度卡
+        if isinstance(value, (list, dict, bool, int, float)):
+            continue
+        text = str(value)
+        limit = limits.get(key)
+        if limit and len(text) > limit:
+            item = {
+                'field': key,
+                'label': label,
+                'length': len(text),
+                'limit': limit,
+            }
+            if case_index is not None:
+                item['case_index'] = case_index
+            if case_name is not None:
+                item['case_name'] = case_name
+            overflow.append(item)
+    return overflow
+
+
+def _overflow_response(overflow):
+    """超长统一提示：只点出第一处，其余数量概括说明"""
+    first = overflow[0]
+    # 名称本身超长时截断，避免提示窗被一长串名称刷屏
+    case_name = (first.get('case_name') or '')[:30]
+    if first.get('case_index') is not None:
+        where = f"第 {first['case_index'] + 1} 条用例「{case_name}」"
+    elif case_name:
+        where = f"用例「{case_name}」"
+    else:
+        where = "当前用例"
+    message = (
+        f"内容超出长度限制：{where} 的「{first['label']}」现有 {first['length']} 字，"
+        f"最多 {first['limit']} 字"
+    )
+    if len(overflow) > 1:
+        message += f"；共 {len(overflow)} 处超长，已全部在页面上标红，请逐条改短后重新提交"
+    else:
+        message += "，请改短后重新提交"
+    return JsonResponse({
+        'status': 'failed',
+        'message': message,
+        'data': {'overflow': overflow}
+    }, status=400)
+
+
 def test_case_view(request):
     return render(request, 'case_platform/case_main.html')
 
@@ -20,6 +106,9 @@ def test_case_view(request):
 def ai_complete_view(request):
     return render(request, 'case_platform/ai_complete.html', {
         'ai_models': get_model_choices(),
+        # 前端本地校验长度用，口径与模型定义保持一致
+        'case_field_labels': dict(CASE_TEXT_FIELDS),
+        'case_field_limits': _case_field_limits(),
     })
 
 
@@ -40,12 +129,23 @@ def create_test_case(request):
                     'message': '用例列表不能为空'
                 }, status=400)
 
+            # 先整体校验长度，只要有一条超长就整批不入库，
+            # 避免"建了一半"让用户搞不清哪些已经存进去了
+            overflow = []
+            for index, case_data in enumerate(data):
+                if not isinstance(case_data, dict):
+                    continue
+                overflow.extend(_check_case_fields(
+                    case_data, case_index=index, case_name=case_data.get('name')
+                ))
+            if overflow:
+                return _overflow_response(overflow)
+
             created_cases = []
             failed_cases = []
 
             for index, case_data in enumerate(data):
                 try:
-                    print(case_data)
                     test_case = TestCase.objects.create(
                         name=case_data.get('name'),
                         hoster_name=case_data.get('hoster_name'),
@@ -84,6 +184,10 @@ def create_test_case(request):
 
         elif isinstance(data, dict):
             # 单个创建（手动填写或前端逐个创建）
+            overflow = _check_case_fields(data, case_name=data.get('name'))
+            if overflow:
+                return _overflow_response(overflow)
+
             test_case = TestCase.objects.create(
                 name=data.get('name'),
                 hoster_name=data.get('hoster_name'),
@@ -178,6 +282,10 @@ def update_test_case(request):
 
         try:
             test_case = TestCase.objects.get(case_id=case_id)
+
+            overflow = _check_case_fields(data, case_name=data.get('name') or test_case.name)
+            if overflow:
+                return _overflow_response(overflow)
 
             if 'name' in data:
                 test_case.name = data['name']
@@ -326,6 +434,56 @@ def get_test_case(request):
         }, status=400)
     except Exception as e:
         logger.error(f"获取测试用例失败: {str(e)}", exc_info=True)
+        return JsonResponse({
+            'status': 'failed',
+            'message': f'服务器内部错误: {str(e)}'
+        }, status=500)
+
+
+@require_http_methods(["POST"])
+def batch_delete_test_case(request):
+    """按当前查询条件批量删除用例（筛选条件与列表/导出一致，删除全部匹配记录）"""
+    try:
+        data = json.loads(request.body) if request.body else {}
+
+        query = Q()
+        # 用例ID精确查询（非数字直接返回空结果），与列表/导出保持一致
+        query_id = str(data.get("query_case_id") or "").strip()
+        if query_id:
+            if query_id.isdigit():
+                query &= Q(case_id=int(query_id))
+            else:
+                query &= Q(case_id=-1)
+        field_alias = {"status": "exec_status__status"}
+        for key in ("name", "hoster_name", "case_model", "case_tag", "status"):
+            value = str(data.get(key) or "").strip()
+            if not value:
+                continue
+            query &= Q(**{field_alias.get(key, key): value})
+
+        cases = TestCase.objects.filter(query)
+        count = cases.count()
+        if count == 0:
+            return JsonResponse({
+                'status': 'failed',
+                'message': '当前没有查询结果，无法删除'
+            })
+        cases.delete()
+        logger.info(f"批量删除测试用例成功: 共删除 {count} 条")
+        return JsonResponse({
+            'status': 'success',
+            'message': f'已删除 {count} 条用例',
+            'deleted_count': count
+        })
+
+    except json.JSONDecodeError:
+        logger.error("JSON格式错误")
+        return JsonResponse({
+            'status': 'failed',
+            'message': 'JSON格式错误'
+        }, status=400)
+    except Exception as e:
+        logger.error(f"批量删除测试用例失败: {str(e)}", exc_info=True)
         return JsonResponse({
             'status': 'failed',
             'message': f'服务器内部错误: {str(e)}'

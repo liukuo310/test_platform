@@ -1,9 +1,13 @@
+import io
 import json
 import logging
 import requests
 import re
 import ipaddress
 import socket
+import zipfile
+import zlib
+from html import unescape as _unescape_xml
 from urllib.parse import urlparse, urljoin
 from django.http import JsonResponse
 from case_platform.models import TestCase
@@ -22,6 +26,113 @@ MAX_PR_URLS = 5
 # 单个 PR 最多读取的变更文件数与总 diff 字符数上限
 MAX_FILES_PER_PR = 30
 MAX_DIFF_CHARS_PER_PR = 12000
+# 模型单次输出的 token 上限。用例 JSON 体积大，过小会被中途截断导致 JSON 不完整，
+# 首选值触到模型自身上限时会自动降级重试（见 AI_MAX_TOKENS_FALLBACK）
+AI_MAX_TOKENS = 8000
+AI_MAX_TOKENS_FALLBACK = 2000
+
+
+def extract_complete_json_objects(text):
+    """
+    从可能被截断的文本中逐个抠出「完整且可解析」的 JSON 对象
+
+    模型输出被长度上限切断时，尾部对象残缺但前面的对象是完整的。
+    这里按括号深度 + 字符串/转义状态扫描，把每个闭合到深度 0 的对象单独解析，
+    跳过解析不了的片段，从而挽回已完成的那部分结果。
+
+    Args:
+        text (str): 待解析文本
+
+    Returns:
+        list: 成功解析出的对象列表，按出现顺序
+    """
+    objects = []
+    depth = 0
+    start = -1
+    in_string = False
+    escaped = False
+
+    for i, ch in enumerate(text):
+        if in_string:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+            continue
+
+        if ch == '"':
+            in_string = True
+        elif ch == "{":
+            if depth == 0:
+                start = i
+            depth += 1
+        elif ch == "}":
+            if depth > 0:
+                depth -= 1
+                if depth == 0 and start != -1:
+                    try:
+                        objects.append(json.loads(text[start:i + 1]))
+                    except Exception:
+                        pass
+                    start = -1
+
+    return objects
+
+
+def load_json_lenient(response_text, list_key):
+    """
+    宽容解析模型返回的 JSON
+
+    先按标准方式解析；失败时剥掉代码块标记、定位到首个 JSON 起点再试；
+    仍失败则按「数组里的完整对象」逐个挽回，尽量保住被截断前已生成的内容。
+
+    Args:
+        response_text (str): 模型返回的原始文本
+        list_key (str): 期望的数组字段名，用例平台为 test_cases，接口用例为 cases
+
+    Returns:
+        tuple: (对象列表, 是否发生过截断挽回)
+
+    Raises:
+        ValueError: 一个对象都挽回不了时抛出
+    """
+    text = (response_text or "").strip()
+
+    # 剥掉 ```json / ``` 代码块包裹
+    if text.startswith("```json"):
+        text = text[7:]
+    elif text.startswith("```"):
+        text = text[3:]
+    if text.endswith("```"):
+        text = text[:-3]
+    text = text.strip()
+
+    # 1) 标准解析
+    try:
+        parsed = json.loads(text)
+        if isinstance(parsed, dict) and isinstance(parsed.get(list_key), list):
+            return parsed[list_key], False
+        if isinstance(parsed, list):
+            return parsed, False
+    except Exception:
+        pass
+
+    # 2) 定位到目标数组后逐个挽回完整对象
+    logger.warning(f"JSON 直接解析失败，尝试挽回被截断的内容（字段 {list_key}）")
+    anchor = text.find(f'"{list_key}"')
+    scope = text[anchor:] if anchor != -1 else text
+    array_start = scope.find("[")
+    body = scope[array_start:] if array_start != -1 else scope
+
+    objects = extract_complete_json_objects(body)
+    if objects:
+        logger.warning(f"截断挽回成功：保留 {len(objects)} 条完整数据")
+        return objects, True
+
+    raise ValueError("AI 返回的内容不完整或格式不正确，请重试或减少一次提交的需求/PR 数量")
+
 
 
 def _reject_private_host(url):
@@ -68,7 +179,7 @@ def _safe_get(url, params=None, accept=None):
         headers["Accept"] = accept
 
     current = url
-    for _ in range(3):
+    for _ in range(6):
         reason = _reject_private_host(current)
         if reason:
             raise ValueError(reason)
@@ -88,9 +199,247 @@ def _safe_get(url, params=None, accept=None):
     raise ValueError("重定向次数过多")
 
 
+# 鉴权站点的域名前缀：最终落在这类域名上，说明文档没开放匿名访问
+_AUTH_HOST_PREFIXES = ("accounts.", "passport.", "login.", "sso.", "auth.", "signin.")
+# 鉴权路径首段：飞书 /login、钉钉 /signin、Confluence /login.action 等
+_AUTH_PATH_FIRST = ("login", "login.action", "signin", "sign-in", "sign_in",
+                    "oauth", "authorize", "sso", "cas")
+
+
+def _looks_like_login_page(final_url, html):
+    """
+    判断最终落地地址是否被重定向到了登录 / 鉴权页
+
+    飞书、钉钉、Confluence 等文档在未开放分享权限时，会跳转到自己的登录页，
+    抓到的是登录框而不是正文，直接喂给模型只会生成一堆无意义的用例。
+
+    只按「域名前缀 + 路径首段」判断，不扫正文关键词，
+    避免把 /login-guide 这种正常文档地址、或正文讲登录功能的文档误判成登录页。
+
+    Args:
+        final_url (str): 跟随完重定向后的最终地址
+        html (str): 最终页面内容，仅保留入参便于后续扩展，不参与判断
+
+    Returns:
+        bool: True 表示被跳到了登录页，抓不到正文
+    """
+    try:
+        parsed = urlparse(final_url or "")
+    except Exception:
+        return False
+
+    host = (parsed.hostname or "").lower()
+    if any(host.startswith(p) or f".{p}" in host for p in _AUTH_HOST_PREFIXES):
+        return True
+
+    first_seg = parsed.path.lower().strip("/").split("/")[0]
+    return first_seg in _AUTH_PATH_FIRST
+
+
 def _request_doc(url):
     """抓取文档页面文本"""
-    return _safe_get(url).text
+    response = _safe_get(url)
+    if _looks_like_login_page(response.url, response.text or ""):
+        raise ValueError(
+            "该文档需要登录或没有访问权限（已被跳转到登录页）。"
+            "请把文档分享权限改为「互联网获得链接的人可阅读」，"
+            "或改用「添加本地文件」上传导出的文档、或直接把正文粘贴进需求描述"
+        )
+    return response.text
+
+
+# ===== 本地需求文档解析（前端选好文件后由后端解析成文本，不落盘存储）=====
+# 单个文件大小上限
+MAX_LOCAL_DOC_BYTES = 10 * 1024 * 1024
+# 一次最多提交的本地文件数量
+MAX_LOCAL_DOC_FILES = 10
+# 支持的扩展名
+LOCAL_DOC_EXTENSIONS = (".txt", ".md", ".csv", ".json", ".log", ".xml", ".html", ".htm",
+                        ".docx", ".xlsx", ".xlsm", ".pdf")
+
+
+def _decode_text_bytes(raw):
+    """按常见编码尝试解码文本文件"""
+    for encoding in ("utf-8-sig", "utf-8", "gb18030", "gbk", "big5", "latin-1"):
+        try:
+            return raw.decode(encoding)
+        except Exception:
+            continue
+    return raw.decode("utf-8", errors="ignore")
+
+
+def _parse_docx_bytes(raw):
+    """解析 docx：取 word/document.xml，按段落与表格切分，兼容 inlineStr 单元格"""
+    with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+        xml = zf.read("word/document.xml").decode("utf-8", errors="ignore")
+
+    lines = []
+    # 表格行优先按制表符拼成一行的可读文本
+    for row in re.findall(r"<w:tr[ >].*?</w:tr>", xml, re.S):
+        cells = []
+        for cell in re.findall(r"<w:tc[ >].*?</w:tc>", row, re.S):
+            cells.append("".join(re.findall(r"<w:t[^>]*>(.*?)</w:t>", cell, re.S)))
+        if any(c.strip() for c in cells):
+            lines.append(" | ".join(c for c in cells if c.strip()))
+
+    for para in re.findall(r"<w:p[ >].*?</w:p>", xml, re.S):
+        text = "".join(re.findall(r"<w:t[^>]*>(.*?)</w:t>", para, re.S))
+        if text.strip():
+            lines.append(_unescape_xml(text))
+
+    return _html_to_text("\n".join(lines))
+
+
+def _parse_xlsx_bytes(raw):
+    """解析 xlsx/xlsm：用 openpyxl 读取所有工作表的单元格文本"""
+    from openpyxl import load_workbook
+
+    wb = load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
+    lines = []
+    try:
+        for ws in wb.worksheets:
+            lines.append(f"【工作表：{ws.title}】")
+            for row in ws.iter_rows(values_only=True):
+                cells = [str(v).strip() for v in row if v is not None and str(v).strip()]
+                if cells:
+                    lines.append(" | ".join(cells))
+    finally:
+        wb.close()
+    return "\n".join(lines)
+
+
+def _parse_pdf_bytes(raw):
+    """
+    PDF 文本提取：环境无 PDF 库，这里用标准库尽力解析 FlateDecode 流里的文字操作符。
+    仅对未做字体子集化压缩的简单 PDF 有效，扫描件与复杂排版会解析失败。
+    """
+    texts = []
+    for stream in re.findall(rb"stream\r?\n(.*?)\r?\nendstream", raw, re.S):
+        try:
+            data = zlib.decompress(stream)
+        except Exception:
+            data = stream
+        for chunk in re.findall(rb"\((?:\\.|[^\\()])*\)", data):
+            try:
+                s = chunk[1:-1].replace(b"\\(", b"(").replace(b"\\)", b")").replace(b"\\\\", b"\\")
+                s = re.sub(rb"\\[0-9]{1,3}", b"", s)
+                decoded = s.decode("utf-8", errors="ignore")
+            except Exception:
+                continue
+            if decoded.strip():
+                texts.append(decoded)
+        for chunk in re.findall(rb"<([0-9A-Fa-f\s]+)>", data):
+            hex_str = re.sub(rb"\s", b"", chunk)
+            if len(hex_str) < 8 or len(hex_str) % 2:
+                continue
+            try:
+                decoded = bytes.fromhex(hex_str.decode("ascii")).decode("utf-8", errors="ignore")
+            except Exception:
+                continue
+            if decoded.strip():
+                texts.append(decoded)
+
+    return _html_to_text(" ".join(texts))
+
+
+def parse_local_document(name, raw):
+    """
+    解析单个本地文档为纯文本
+
+    Args:
+        name (str): 文件名，用于识别扩展名
+        raw (bytes): 文件原始字节
+
+    Returns:
+        tuple: (正文文本, 失败原因)，成功时失败原因为空字符串
+    """
+    ext = ("." + name.rsplit(".", 1)[-1].lower()) if "." in name else ""
+
+    if ext not in LOCAL_DOC_EXTENSIONS:
+        return "", f"暂不支持 .{ext.lstrip('.')} 格式，请改用 txt、md、docx、xlsx 或 pdf"
+
+    if not raw:
+        return "", "文件内容为空"
+
+    try:
+        if ext == ".docx":
+            content = _parse_docx_bytes(raw)
+        elif ext in (".xlsx", ".xlsm"):
+            content = _parse_xlsx_bytes(raw)
+        elif ext == ".pdf":
+            content = _parse_pdf_bytes(raw)
+            if not content:
+                return "", "该 PDF 无法提取文字（可能是扫描件），请先转成文字版或粘贴需求描述"
+        else:
+            content = _html_to_text(_decode_text_bytes(raw)) if ext in (".html", ".htm") \
+                else _decode_text_bytes(raw)
+    except zipfile.BadZipFile:
+        return "", "文件已损坏或不是有效的 Office 文档"
+    except Exception as e:
+        logger.warning(f"本地文档解析失败: {name}, 原因: {str(e)}")
+        return "", f"解析失败: {str(e)}"
+
+    content = (content or "").strip()
+    if not content:
+        return "", "未解析到文本内容"
+
+    return content, ""
+
+
+def parse_local_documents(request):
+    """
+    解析前端选择的本地需求文档，返回正文文本供前端随生成请求提交
+
+    请求方法: POST (multipart/form-data, 字段名 files，可多个)
+
+    Returns:
+        JsonResponse: {status, data: [{name, chars, content}], failed: [说明]}
+    """
+    if request.method != "POST":
+        return JsonResponse({"status": "failed", "message": "仅支持 POST 请求"}, status=405)
+
+    files = request.FILES.getlist("files")
+    if not files:
+        return JsonResponse({"status": "failed", "message": "未选择文件"}, status=400)
+    if len(files) > MAX_LOCAL_DOC_FILES:
+        return JsonResponse({
+            "status": "failed",
+            "message": f"一次最多解析 {MAX_LOCAL_DOC_FILES} 个文件"
+        }, status=400)
+
+    parsed, failed, seen = [], [], set()
+    for index, f in enumerate(files, start=1):
+        name = (getattr(f, "name", "") or f"文件 {index}").strip()
+        if name in seen:
+            failed.append(f"{name}：重复选择，已跳过")
+            continue
+        if f.size and f.size > MAX_LOCAL_DOC_BYTES:
+            failed.append(f"{name}：超过 {MAX_LOCAL_DOC_BYTES // 1024 // 1024}MB 大小限制")
+            continue
+
+        raw = f.read()
+        if isinstance(raw, str):
+            raw = raw.encode("utf-8", errors="ignore")
+
+        content, reason = parse_local_document(name, raw)
+        if reason:
+            failed.append(f"{name}：{reason}")
+            continue
+
+        if len(content) > MAX_DOC_CHARS_PER_URL:
+            content = content[:MAX_DOC_CHARS_PER_URL] + "\n[内容过长，已截断]"
+
+        seen.add(name)
+        parsed.append({"name": name, "chars": len(content), "content": content})
+        logger.info(f"本地需求文档解析成功: {name}，正文 {len(content)} 字符")
+
+    if not parsed and failed:
+        return JsonResponse({
+            "status": "failed",
+            "message": "文件均解析失败：" + "；".join(failed)
+        }, status=400)
+
+    return JsonResponse({"status": "success", "data": parsed, "failed": failed})
 
 
 def fetch_requirement_docs(urls):
@@ -451,20 +800,46 @@ class AITestCaseGenerator:
         try:
             logger.info(f"开始根据需求生成测试用例，需求长度: {len(requirement_text)}")
 
+            has_requirement = bool(requirement_text and requirement_text.strip())
+
             prompt = f"""
             你是一个专业的测试工程师，请根据以下需求描述生成详细的测试用例。
 
             需求描述：
-            {requirement_text or "（未填写文字需求，请依据下方需求文档内容或 PR 变更代码进行分析）"}
+            {requirement_text or "（未填写文字需求，请依据下方 PR 变更代码进行分析）"}
             """
 
-            if pr_text:
+            if pr_text and has_requirement:
                 prompt += f"""
 
             参考代码（来自 PR 变更）：
             {pr_text}
 
-            请结合上述代码变更，生成能够覆盖所有代码分支的测试用例，包括：
+            【重要：以需求为主】本次同时提供了需求描述和 PR 代码，请按以下原则处理：
+            1. 需求描述是唯一的判定标准，测试用例必须围绕需求里明确的功能点来设计
+            2. PR 代码中不属于本次需求的内容（顺带的重构、历史功能改动、其他需求的代码、
+               日志与格式化改动等），一律不要为它单独生成用例
+            3. 代码只用来做两件事：
+               a) 补充实现细节：把需求里写得不具体的地方补成可执行的步骤与断言
+                  （如字段长度、取值范围、错误码、提示文案、默认值）
+               b) 识别影响点：本次改动波及到的已有功能、公共方法、数据表、接口、配置项等，
+                  为这些影响点补充回归用例
+            4. 若需求描述与代码实现冲突，以需求描述为准，并在该用例的 annotation 里写明
+               "疑似实现与需求不一致：xxx"
+            5. 用例数量按需求功能点的复杂度决定，宁少而准，不要为凑覆盖率生成需求外的用例
+
+            要求：
+            1. 覆盖需求里的正常场景、异常场景和边界场景
+            2. 针对识别出的影响点补充回归用例，case_tag 里带上"回归"
+            3. 步骤清晰明确、可执行，断言具体可验证
+            """
+            elif pr_text:
+                prompt += f"""
+
+            参考代码（来自 PR 变更）：
+            {pr_text}
+
+            本次未提供需求描述，请以 PR 变更代码为依据，生成能够覆盖所有代码分支的测试用例，包括：
             1. 正常路径测试（主流程）
             2. 异常路径测试（错误处理、边界条件）
             3. 边界值测试（临界值、空值、特殊字符等）
@@ -509,9 +884,25 @@ class AITestCaseGenerator:
 
             重要要求：
             1. 只返回 JSON 格式，不要包含其他文本
+            """
+
+            if pr_text and not has_requirement:
+                prompt += """
             2. 确保测试用例能够覆盖所有代码路径
             3. 对于每个条件判断，都要有对应的测试用例
             4. 考虑所有可能的输入组合和边界情况
+            """
+            else:
+                scope_line = (
+                    "每条用例都必须对应到需求里的某个功能点或由改动识别出的影响点，"
+                    if pr_text
+                    else "每条用例都必须对应到需求里的某个功能点，"
+                )
+                prompt += f"""
+            2. {scope_line}
+               不要生成需求范围之外的用例
+            3. 每个功能点都要考虑正常输入、异常输入和边界情况
+            4. 用例名称简洁体现所验证的需求点，不要出现需求里不存在的功能
             """
 
             messages = [
@@ -543,11 +934,14 @@ class AITestCaseGenerator:
                 generated_cases.append(test_case_data)
 
             coverage_info = f"（基于 PR 变更代码分析，目标覆盖率 100%）" if pr_text else ""
+            tail = ""
+            if parsed_data.get("_truncated"):
+                tail = "（模型单次输出已达上限，以上为完整生成的部分；可减少一次提交的需求/PR 数量后再补生成）"
             logger.info(f"成功生成 {len(generated_cases)} 个测试用例{coverage_info}")
 
             return {
                 "success": True,
-                "message": f"成功生成 {len(generated_cases)} 个测试用例{coverage_info}，请确认后创建",
+                "message": f"成功生成 {len(generated_cases)} 个测试用例{coverage_info}，请确认后创建{tail}",
                 "data": generated_cases
             }
 
@@ -560,16 +954,22 @@ class AITestCaseGenerator:
                 "message": f"生成失败: {str(e)}"
             }
 
-    def _call_ai_api(self, messages):
+    def _call_ai_api(self, messages, max_tokens=None):
         """
         调用 AI API
 
         Args:
             messages: 对话消息列表
+            max_tokens: 单次输出 token 上限，默认 AI_MAX_TOKENS；
+                        若模型因该值超限返回 400，自动降到 AI_MAX_TOKENS_FALLBACK 重试一次
 
         Returns:
             str: AI 返回的文本
         """
+        # 记录本次是否因达到长度上限被截断，供上层提示用户
+        self.last_truncated = False
+        tokens = max_tokens or AI_MAX_TOKENS
+
         try:
             headers = {
                 "Content-Type": "application/json",
@@ -579,7 +979,7 @@ class AITestCaseGenerator:
                 "model": self.model,
                 "messages": messages,
                 "temperature": 0.7,
-                "max_tokens": 3000
+                "max_tokens": tokens
             }
 
             response = requests.post(
@@ -589,6 +989,12 @@ class AITestCaseGenerator:
                 # 连接 10 秒内建立即可；生成接口用例的 prompt 很长，模型生成本身可能几分钟，读超时给到 180 秒
                 timeout=(10, AI_REQUEST_READ_TIMEOUT)
             )
+
+            # max_tokens 触到模型自身上限时，降级重试一次，避免整单失败
+            if response.status_code == 400 and "max_tokens" in (response.text or "").lower() \
+                    and tokens != AI_MAX_TOKENS_FALLBACK:
+                logger.warning(f"max_tokens={tokens} 被模型拒绝，降级到 {AI_MAX_TOKENS_FALLBACK} 重试")
+                return self._call_ai_api(messages, max_tokens=AI_MAX_TOKENS_FALLBACK)
 
             # 模型服务返回非 2xx：读取原始报错定位原因，只记日志，对外统一抛中文提示
             if response.status_code != 200:
@@ -601,7 +1007,10 @@ class AITestCaseGenerator:
                 raise AIServiceError(hint, http_status)
 
             result = response.json()
-            return result["choices"][0]["message"]["content"]
+            choice = result["choices"][0]
+            # finish_reason=length 表示输出撞到长度上限被切断
+            self.last_truncated = choice.get("finish_reason") == "length"
+            return choice["message"]["content"]
 
         except AIServiceError:
             # 已翻译成用户可读的提示，直接上抛，不再套一层
@@ -647,18 +1056,17 @@ class AITestCaseGenerator:
             cleaned_text = cleaned_text.strip()
 
             # 解析 JSON
-            parsed_json = json.loads(cleaned_text)
+            cases, truncated = load_json_lenient(cleaned_text, "test_cases")
 
-            # 验证必要字段
-            if "test_cases" not in parsed_json:
+            if not cases:
                 raise ValueError("AI 返回的数据缺少 test_cases 字段")
 
-            if not isinstance(parsed_json["test_cases"], list):
-                raise ValueError("test_cases 字段必须是数组")
+            if truncated:
+                logger.warning(f"AI 输出被截断，已挽回 {len(cases)} 条完整用例")
+            else:
+                logger.info(f"成功解析 AI 响应，包含 {len(cases)} 个测试用例")
 
-            logger.info(f"成功解析 AI 响应，包含 {len(parsed_json['test_cases'])} 个测试用例")
-
-            return parsed_json
+            return {"test_cases": cases, "_truncated": truncated}
 
         except json.JSONDecodeError as e:
             logger.error(f"JSON 解析失败: {str(e)}")
@@ -699,11 +1107,34 @@ def generate_test_case_view(request):
         requirement_urls = _as_url_list(data.get('requirement_urls'))
         pr_urls = _as_url_list(data.get('pr_urls'))
 
-        # 需求描述非必填，需求描述、需求文档地址、PR 地址三者至少有一项
-        if not requirement_text and not requirement_urls and not pr_urls:
+        def _as_local_doc_list(value):
+            """前端传入的本地文件解析结果：[{name, content}]"""
+            items = []
+            seen = set()
+            for item in value or []:
+                if not isinstance(item, dict):
+                    continue
+                content = (item.get('content') or '').strip()
+                name = (str(item.get('name') or '') or '本地文件').strip()
+                if not content or name in seen:
+                    continue
+                seen.add(name)
+                items.append({'name': name, 'content': content})
+            return items
+
+        local_docs = _as_local_doc_list(data.get('local_docs'))
+
+        # 需求描述非必填，需求描述、需求文档地址、本地文件、PR 地址至少有一项
+        if not requirement_text and not requirement_urls and not local_docs and not pr_urls:
             return JsonResponse({
                 'status': 'failed',
-                'message': '请至少提供需求描述、需求文档地址或 PR 地址中的一项'
+                'message': '请至少提供需求描述、需求文档地址、本地文件或 PR 地址中的一项'
+            }, status=400)
+
+        if len(local_docs) > MAX_LOCAL_DOC_FILES:
+            return JsonResponse({
+                'status': 'failed',
+                'message': f'最多支持 {MAX_LOCAL_DOC_FILES} 个本地需求文档'
             }, status=400)
 
         if len(requirement_urls) > MAX_REQUIREMENT_URLS:
@@ -732,6 +1163,15 @@ def generate_test_case_view(request):
                     'status': 'failed',
                     'message': '需求文档均抓取失败：' + '；'.join(doc_failed)
                 }, status=400)
+
+        # 本地文件解析出的正文，直接并入需求描述
+        if local_docs:
+            local_text = "\n\n".join(
+                f"=== 本地文件 {i}：{item['name']} ===\n{item['content']}"
+                for i, item in enumerate(local_docs, start=1)
+            )
+            requirement_text = f"{requirement_text}\n\n【以下为本地需求文档内容】\n{local_text}"
+            logger.info(f"已并入 {len(local_docs)} 个本地需求文档")
 
         # 读取 PR 变更代码，作为参考代码交给模型
         pr_text = ''

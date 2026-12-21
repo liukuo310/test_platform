@@ -5,8 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AI 智能生成测试用例</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" rel="stylesheet">
+    <script src="/static/js/tailwindcss.js"></script>
+    <link href="/static/fontawesome/6.7.2/css/all.min.css" rel="stylesheet">
     <style>
         .loading-spinner {
             animation: spin 1s linear infinite;
@@ -84,6 +84,31 @@
                 opacity: 1;
             }
         }
+        /* 超出长度限制的字段标红 */
+        .field-overflow {
+            border-color: #ef4444 !important;
+            box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2) !important;
+            background-color: #fff5f5 !important;
+        }
+
+        .case-field-overflow {
+            background-color: #fff5f5 !important;
+            border: 1px solid #fca5a5 !important;
+            border-left: 4px solid #ef4444 !important;
+            border-radius: 6px;
+        }
+
+        .field-overflow-tag {
+            display: inline-block;
+            margin-left: 6px;
+            padding: 0 8px;
+            font-size: 12px;
+            line-height: 18px;
+            color: #b91c1c;
+            background: #fee2e2;
+            border: 1px solid #fca5a5;
+            border-radius: 9px;
+        }
     </style>
 </head>
 
@@ -130,6 +155,21 @@
             </div>
 
             <div class="mb-6">
+                <label class="block text-sm font-medium text-gray-700 mb-2">
+                    <i class="fas fa-folder-open text-purple-600 mr-1"></i>本地需求文档（可选，可添加多个）
+                </label>
+                <div id="local_doc_list" class="space-y-3"></div>
+                <input type="file" id="local_file_input" class="hidden" multiple
+                       accept=".txt,.md,.csv,.json,.log,.xml,.html,.htm,.docx,.xlsx,.xlsm,.pdf">
+                <button type="button" id="add_local_file_btn" class="mt-3 px-4 py-2 bg-white border border-purple-300 hover:bg-purple-50 text-purple-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all duration-200 flex items-center gap-2 text-sm">
+                    <i class="fas fa-plus"></i> 添加本地文件
+                </button>
+                <p class="text-xs text-gray-500 mt-2">
+                    <i class="fas fa-info-circle mr-1"></i>支持 txt、md、docx、xlsx、pdf 等格式（最多 10 个，单个不超过 10MB），文件内容会被读取并合并到需求描述中一起分析，不会保存到服务器
+                </p>
+            </div>
+
+            <div class="mb-6">
                 <label for="model_select" class="block text-sm font-medium text-gray-700 mb-2">
                     <i class="fas fa-brain text-purple-600 mr-1"></i>选择模型
                 </label>
@@ -152,7 +192,7 @@
                     <i class="fas fa-plus"></i> 添加 PR 地址
                 </button>
                 <p class="text-xs text-gray-500 mt-2">
-                    <i class="fas fa-info-circle mr-1"></i>支持 GitHub 与 Gitee 的 PR 地址（需为公开仓库），系统会读取该 PR 的变更代码并生成覆盖各分支的用例（最多 5 个）
+                    <i class="fas fa-info-circle mr-1"></i>支持 GitHub 与 Gitee 的 PR 地址（需为公开仓库），最多 5 个。同时填写需求时以需求为主，代码只用于补充实现细节与识别影响点；未填需求时按代码分支覆盖生成
                 </p>
             </div>
 
@@ -213,6 +253,32 @@
         </div>
     </div>
 
+
+    <!-- 长度超限统一提示窗 -->
+    <div id="overflow_modal" class="edit-modal">
+        <div class="modal-content" style="max-width: 640px;">
+            <div class="bg-gradient-to-r from-red-600 to-orange-500 text-white px-6 py-4 rounded-t-xl flex justify-between items-center">
+                <h3 class="text-xl font-bold">
+                    <i class="fas fa-exclamation-circle mr-2"></i>内容超出长度限制
+                </h3>
+                <button onclick="closeOverflowModal()" class="text-white hover:text-gray-200 transition">
+                    <i class="fas fa-times text-2xl"></i>
+                </button>
+            </div>
+            <div class="p-6">
+                <p class="text-gray-800 mb-3" id="overflow_first_desc"></p>
+                <p class="text-sm text-gray-500" id="overflow_extra_desc"></p>
+            </div>
+            <div class="border-t border-gray-200 px-6 py-4 flex justify-end gap-3 rounded-b-xl">
+                <button onclick="locateFirstOverflow()" class="px-6 py-2 bg-gradient-to-r from-red-600 to-orange-500 hover:from-red-700 hover:to-orange-600 text-white rounded-lg transition shadow-lg">
+                    <i class="fas fa-crosshairs mr-1"></i>定位到超长处
+                </button>
+                <button onclick="closeOverflowModal()" class="px-6 py-2 bg-gray-500 hover:bg-gray-600 text-white rounded-lg transition">
+                    我知道了
+                </button>
+            </div>
+        </div>
+    </div>
 
     <!-- 编辑用例弹窗 -->
     <div id="edit_modal" class="edit-modal">
@@ -297,8 +363,84 @@
         </div>
     </div>
 
+    {{ case_field_limits|json_script:"field-limits" }}
+    {{ case_field_labels|json_script:"field-labels" }}
+
     <script>
         let generatedCases = [];
+
+        // ===== 字段长度校验：上限与中文名由后端按模型定义下发，口径保持一致 =====
+        const FIELD_LIMITS = JSON.parse(document.getElementById('field-limits').textContent);
+        const FIELD_LABELS = JSON.parse(document.getElementById('field-labels').textContent);
+
+        function isOverflow(testCase, field) {
+            const limit = FIELD_LIMITS[field];
+            if (!limit) return false;
+            const value = testCase[field];
+            if (value === null || value === undefined || value === '') return false;
+            if (typeof value !== 'string') return false;
+            return value.length > limit;
+        }
+
+        // 卡片内标红样式与字数角标
+        function ovCls(testCase, field) {
+            return isOverflow(testCase, field) ? ' case-field-overflow' : '';
+        }
+
+        function ovTag(testCase, field) {
+            if (!isOverflow(testCase, field)) return '';
+            return `<span class="field-overflow-tag">${String(testCase[field]).length}/${FIELD_LIMITS[field]}字</span>`;
+        }
+
+        // 扫描全部用例，返回超长清单
+        function checkOverflowAll() {
+            const overflow = [];
+            generatedCases.forEach(function (testCase, index) {
+                Object.keys(FIELD_LIMITS).forEach(function (field) {
+                    if (isOverflow(testCase, field)) {
+                        overflow.push({
+                            case_index: index,
+                            case_name: testCase.name || ('第 ' + (index + 1) + ' 条用例'),
+                            field: field,
+                            label: FIELD_LABELS[field] || field,
+                            length: String(testCase[field]).length,
+                            limit: FIELD_LIMITS[field]
+                        });
+                    }
+                });
+            });
+            return overflow;
+        }
+
+        // 统一提示窗：多处超长也只弹一次
+        function showOverflowModal(overflow) {
+            const first = overflow[0];
+            document.getElementById('overflow_first_desc').innerHTML =
+                `<strong>第 ${first.case_index + 1} 条用例「${first.case_name}」</strong>的「${first.label}」` +
+                `现有 <strong class="text-red-600">${first.length}</strong> 字，最多 ${first.limit} 字。`;
+            document.getElementById('overflow_extra_desc').innerHTML = overflow.length > 1
+                ? `另有 ${overflow.length - 1} 处同样超长，已一并在用例卡片上标红，请逐条改短后重新提交。`
+                : '该处已在用例卡片上标红，请改短后重新提交。';
+            document.getElementById('overflow_modal').classList.add('show');
+        }
+
+        function closeOverflowModal() {
+            document.getElementById('overflow_modal').classList.remove('show');
+        }
+
+        // 定位到第一处超长：滚动到卡片并直接打开编辑框
+        function locateFirstOverflow() {
+            const overflow = checkOverflowAll();
+            closeOverflowModal();
+            if (!overflow.length) return;
+            const first = overflow[0];
+            const cards = document.querySelectorAll('#generated_cases_list .case-card');
+            const card = cards[first.case_index];
+            if (card) {
+                card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+            editCase(first.case_index);
+        }
 
         // ===== 地址输入组：需求文档地址与 PR 地址共用同一套增删逻辑 =====
         function createUrlGroup(listId, inputClass, placeholder) {
@@ -365,19 +507,101 @@
             row.querySelector('.pr-url-input').focus();
         });
 
+        // ===== 本地需求文档：选择文件后由后端解析成文本，提交时随请求带上正文 =====
+        let localDocs = [];
+        const localFileInput = document.getElementById('local_file_input');
+        const localDocList = document.getElementById('local_doc_list');
+        const addLocalFileBtn = document.getElementById('add_local_file_btn');
+        const MAX_LOCAL_DOCS = 10;
+
+        function renderLocalDocs() {
+            localDocList.innerHTML = '';
+            localDocs.forEach(function(doc, index) {
+                const row = document.createElement('div');
+                row.className = 'flex items-center gap-3 px-4 py-3 bg-purple-50 border border-purple-200 rounded-lg';
+                row.innerHTML = `
+                    <i class="fas fa-file-lines text-purple-600"></i>
+                    <span class="flex-1 text-sm text-gray-800 break-all">${escapeHtml(doc.name)}</span>
+                    <span class="text-xs text-gray-500 whitespace-nowrap">${doc.chars} 字</span>
+                    <button type="button" class="remove-doc-btn px-3 py-2 bg-white hover:bg-red-100 text-gray-500 hover:text-red-600 rounded-lg focus:outline-none transition-all duration-200" title="移除该文件">
+                        <i class="fas fa-trash-alt"></i>
+                    </button>
+                `;
+                row.querySelector('.remove-doc-btn').addEventListener('click', function() {
+                    localDocs.splice(index, 1);
+                    renderLocalDocs();
+                });
+                localDocList.appendChild(row);
+            });
+            addLocalFileBtn.style.display = localDocs.length >= MAX_LOCAL_DOCS ? 'none' : 'flex';
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text == null ? '' : String(text);
+            return div.innerHTML;
+        }
+
+        addLocalFileBtn.addEventListener('click', function() {
+            localFileInput.value = '';
+            localFileInput.click();
+        });
+
+        localFileInput.addEventListener('change', async function() {
+            const files = Array.from(this.files || []);
+            if (!files.length) return;
+
+            const remain = MAX_LOCAL_DOCS - localDocs.length;
+            if (remain <= 0) {
+                showError(`最多只能添加 ${MAX_LOCAL_DOCS} 个本地文件`);
+                return;
+            }
+
+            const form = new FormData();
+            files.slice(0, remain).forEach(function(file) { form.append('files', file); });
+
+            const originalHtml = addLocalFileBtn.innerHTML;
+            addLocalFileBtn.disabled = true;
+            addLocalFileBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 解析中...';
+
+            try {
+                const response = await fetch('/test_case/parse_local_docs/', {
+                    method: 'POST',
+                    body: form
+                });
+                const result = await response.json();
+
+                if (result.status === 'success') {
+                    (result.data || []).forEach(function(item) { localDocs.push(item); });
+                    renderLocalDocs();
+                    if (result.failed && result.failed.length) {
+                        showError('部分文件未解析成功：' + result.failed.join('；'));
+                    }
+                } else {
+                    showError(result.message || '本地文件解析失败');
+                }
+            } catch (error) {
+                showError('本地文件解析请求失败：' + error.message);
+            } finally {
+                addLocalFileBtn.disabled = false;
+                addLocalFileBtn.innerHTML = originalHtml;
+                localFileInput.value = '';
+            }
+        });
+
         // 智能生成用例
         document.getElementById('generate_btn').addEventListener('click', async function() {
             const requirementText = document.getElementById('requirement_input').value.trim();
             const requirementUrls = requirementUrlGroup.collect();
             const prUrls = prUrlGroup.collect();
 
-            // 需求描述非必填，但需求描述、文档地址、PR 地址至少要有一项
-            if (!requirementText && !requirementUrls.length && !prUrls.length) {
-                showError('请至少填写需求描述、需求文档地址或 PR 地址中的一项');
+            // 需求描述非必填，但需求描述、文档地址、本地文件、PR 地址至少要有一项
+            if (!requirementText && !requirementUrls.length && !localDocs.length && !prUrls.length) {
+                showError('请至少填写需求描述、需求文档地址、本地文件或 PR 地址中的一项');
                 return;
             }
 
-            if (requirementText && requirementText.length < 10 && !requirementUrls.length && !prUrls.length) {
+            if (requirementText && requirementText.length < 10 && !requirementUrls.length && !localDocs.length && !prUrls.length) {
                 showError('需求描述过于简短，请提供更详细的信息');
                 return;
             }
@@ -397,6 +621,12 @@
 
                 if (requirementUrls.length) {
                     requestBody.requirement_urls = requirementUrls;
+                }
+
+                if (localDocs.length) {
+                    requestBody.local_docs = localDocs.map(function(doc) {
+                        return { name: doc.name, content: doc.content };
+                    });
                 }
 
                 if (prUrls.length) {
@@ -492,31 +722,31 @@
                             <span class="inline-flex items-center justify-center w-8 h-8 bg-purple-600 text-white rounded-full text-sm font-bold mr-3">
                                 ${index + 1}
                             </span>
-                            <h3 class="text-lg font-bold text-gray-800">${testCase.name}</h3>
+                            <h3 class="text-lg font-bold text-gray-800${ovCls(testCase, 'name')}" data-cf="name">${testCase.name}${ovTag(testCase, 'name')}</h3>
                         </div>
                         <div class="flex items-center gap-3 mb-2">
-                            <span class="inline-block bg-blue-100 text-blue-800 text-xs px-3 py-1 rounded-full">
-                                <i class="fas fa-layer-group mr-1"></i>${testCase.case_model || '未分类'}
+                            <span class="inline-block bg-blue-100 text-blue-800 text-xs px-3 py-1 rounded-full${ovCls(testCase, 'case_model')}" data-cf="case_model">
+                                <i class="fas fa-layer-group mr-1"></i>${testCase.case_model || '未分类'}${ovTag(testCase, 'case_model')}
                             </span>
-                            ${testCase.case_tag ? `<span class="inline-block bg-emerald-100 text-emerald-800 text-xs px-3 py-1 rounded-full">
-                                <i class="fas fa-tag mr-1"></i>${testCase.case_tag}
+                            ${testCase.case_tag ? `<span class="inline-block bg-emerald-100 text-emerald-800 text-xs px-3 py-1 rounded-full${ovCls(testCase, 'case_tag')}" data-cf="case_tag">
+                                <i class="fas fa-tag mr-1"></i>${testCase.case_tag}${ovTag(testCase, 'case_tag')}
                             </span>` : ''}
-                            <span class="inline-block bg-yellow-100 text-yellow-800 text-xs px-3 py-1 rounded-full">
-                                <i class="fas fa-user mr-1"></i>${testCase.hoster_name}
+                            <span class="inline-block bg-yellow-100 text-yellow-800 text-xs px-3 py-1 rounded-full${ovCls(testCase, 'hoster_name')}" data-cf="hoster_name">
+                                <i class="fas fa-user mr-1"></i>${testCase.hoster_name}${ovTag(testCase, 'hoster_name')}
                             </span>
                         </div>
                     </div>
                 </div>
 
                 ${testCase.annotation ? `
-                    <div class="mb-4">
-                        <p class="text-sm text-gray-600"><strong>用例描述:</strong> ${testCase.annotation}</p>
+                    <div class="mb-4${ovCls(testCase, 'annotation')}" data-cf="annotation">
+                        <p class="text-sm text-gray-600"><strong>用例描述:</strong> ${testCase.annotation}${ovTag(testCase, 'annotation')}</p>
                     </div>
                 ` : ''}
 
                 ${testCase.case_setup ? `
-                    <div class="mb-3 bg-green-50 border-l-4 border-green-400 p-3 rounded">
-                        <p class="text-sm text-gray-700"><strong>前置条件:</strong> ${testCase.case_setup}</p>
+                    <div class="mb-3 bg-green-50 border-l-4 border-green-400 p-3 rounded${ovCls(testCase, 'case_setup')}" data-cf="case_setup">
+                        <p class="text-sm text-gray-700"><strong>前置条件:</strong> ${testCase.case_setup}${ovTag(testCase, 'case_setup')}</p>
                     </div>
                 ` : ''}
 
@@ -533,20 +763,60 @@
                     <h4 class="text-sm font-semibold text-gray-700 mb-2">
                         <i class="fas fa-check-circle text-purple-600 mr-1"></i>预期结果
                     </h4>
-                    <div>
-                        ${assertsHtml}
+                    <div data-cf="case_asserts"${ovCls(testCase, 'case_asserts') ? ` class="${ovCls(testCase, 'case_asserts').trim()}"` : ''}>
+                        ${assertsHtml}${ovTag(testCase, 'case_asserts')}
                     </div>
                 </div>
 
                 ${testCase.case_teardown ? `
-                    <div class="bg-orange-50 border-l-4 border-orange-400 p-3 rounded">
-                        <p class="text-sm text-gray-700"><strong>后置条件:</strong> ${testCase.case_teardown}</p>
+                    <div class="bg-orange-50 border-l-4 border-orange-400 p-3 rounded${ovCls(testCase, 'case_teardown')}" data-cf="case_teardown">
+                        <p class="text-sm text-gray-700"><strong>后置条件:</strong> ${testCase.case_teardown}${ovTag(testCase, 'case_teardown')}</p>
                     </div>
                 ` : ''}
             `;
 
             return card;
         }
+
+        // 编辑弹窗里各输入框对应的字段名，用于标红
+        const EDIT_FIELD_IDS = {
+            name: 'edit_name',
+            hoster_name: 'edit_hoster_name',
+            case_model: 'edit_case_tag',
+            case_tag: 'edit_case_label',
+            annotation: 'edit_annotation',
+            case_setup: 'edit_case_setup',
+            case_teardown: 'edit_case_teardown',
+            case_asserts: 'edit_case_asserts'
+        };
+
+        // 按当前输入值刷新编辑框的红框与字数提示
+        function refreshEditOverflow() {
+            Object.keys(EDIT_FIELD_IDS).forEach(function (field) {
+                const el = document.getElementById(EDIT_FIELD_IDS[field]);
+                if (!el) return;
+                const limit = FIELD_LIMITS[field];
+                const over = limit && el.value.length > limit;
+                el.classList.toggle('field-overflow', !!over);
+                let tip = el.parentNode.querySelector('.field-overflow-tag');
+                if (over) {
+                    if (!tip) {
+                        tip = document.createElement('span');
+                        tip.className = 'field-overflow-tag';
+                        el.parentNode.insertBefore(tip, el.nextSibling);
+                    }
+                    tip.textContent = `${el.value.length}/${limit}字`;
+                } else if (tip) {
+                    tip.remove();
+                }
+            });
+        }
+
+        // 编辑时边改边校验，改到阈值内红框自动消失
+        Object.keys(EDIT_FIELD_IDS).forEach(function (field) {
+            const el = document.getElementById(EDIT_FIELD_IDS[field]);
+            if (el) el.addEventListener('input', refreshEditOverflow);
+        });
 
         // 编辑用例
         function editCase(index) {
@@ -572,8 +842,9 @@
                 addStepToEditModal(null, 0);
             }
 
-            // 显示弹窗
+            // 显示弹窗，并标出其中超长的输入框
             document.getElementById('edit_modal').classList.add('show');
+            refreshEditOverflow();
         }
 
         // 关闭编辑弹窗
@@ -646,6 +917,28 @@
                 case_asserts: document.getElementById('edit_case_asserts').value
             };
 
+            // 仍有超长项时不关闭弹窗，提示并保留红框，避免误以为已改好
+            const stillOver = [];
+            Object.keys(EDIT_FIELD_IDS).forEach(function (field) {
+                const el = document.getElementById(EDIT_FIELD_IDS[field]);
+                const limit = FIELD_LIMITS[field];
+                if (el && limit && el.value.length > limit) {
+                    stillOver.push({
+                        case_index: index,
+                        case_name: generatedCases[index].name || ('第 ' + (index + 1) + ' 条用例'),
+                        field: field,
+                        label: FIELD_LABELS[field] || field,
+                        length: el.value.length,
+                        limit: limit
+                    });
+                }
+            });
+            if (stillOver.length > 0) {
+                refreshEditOverflow();
+                showOverflowModal(stillOver);
+                return;
+            }
+
             try {
                 displayGeneratedCases(generatedCases);
                 closeEditModal();
@@ -667,6 +960,13 @@
         document.getElementById('confirm_create_btn').addEventListener('click', async function() {
             if (generatedCases.length === 0) {
                 showError('没有可创建的用例');
+                return;
+            }
+
+            // 提交前本地校验长度：有超长就不发请求，统一提示并全部标红
+            const overflow = checkOverflowAll();
+            if (overflow.length > 0) {
+                showOverflowModal(overflow);
                 return;
             }
 
