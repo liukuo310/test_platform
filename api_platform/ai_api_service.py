@@ -3,7 +3,7 @@
 import json
 import logging
 
-from case_platform.ai_service import AITestCaseGenerator, AIServiceError
+from case_platform.ai_service import AITestCaseGenerator, AIServiceError, load_json_lenient
 
 logger = logging.getLogger(__name__)
 
@@ -69,18 +69,12 @@ def _build_api_list_text(apis):
 
 
 def _parse_cases_json(response_text):
-    """解析模型返回的 JSON，容忍代码块包裹"""
-    text = (response_text or "").strip()
-    if text.startswith("```json"):
-        text = text[7:]
-    elif text.startswith("```"):
-        text = text[3:]
-    if text.endswith("```"):
-        text = text[:-3]
-    parsed = json.loads(text.strip())
-    if not isinstance(parsed.get("cases"), list):
-        raise ValueError("AI 返回的数据缺少 cases 数组")
-    return parsed["cases"]
+    """解析模型返回的 JSON，容忍代码块包裹与尾部截断
+
+    Returns:
+        tuple: (用例列表, 是否发生过截断挽回)
+    """
+    return load_json_lenient(response_text, "cases")
 
 
 def generate_api_cases(requirement_text, pr_text, apis, model_id=None):
@@ -103,7 +97,7 @@ def generate_api_cases(requirement_text, pr_text, apis, model_id=None):
             {"role": "user", "content": prompt},
         ]
         raw = generator._call_ai_api(messages)
-        cases = _parse_cases_json(raw)
+        cases, truncated = _parse_cases_json(raw)
 
         api_map = {api.id: api for api in apis}
         result = []
@@ -135,10 +129,12 @@ def generate_api_cases(requirement_text, pr_text, apis, model_id=None):
         if not result:
             return {"success": False, "message": "AI 未生成有效用例，请补充需求描述或更换模型重试", "data": []}
         logger.info(f"AI 接口用例生成成功：{len(result)} 个用例")
-        return {"success": True, "message": f"成功生成 {len(result)} 个接口用例，请确认后导入", "data": result}
-    except json.JSONDecodeError as e:
+        tail = "（模型单次输出已达上限，仅保留完整部分，可减少一次提交的接口/PR 数量后再补生成）" if truncated else ""
+        return {"success": True, "message": f"成功生成 {len(result)} 个接口用例，请确认后导入{tail}", "data": result}
+    except ValueError as e:
+        # 宽容解析后仍无法挽回，给出可操作的中文提示
         logger.error(f"AI 接口用例响应解析失败: {e}")
-        return {"success": False, "message": "AI 返回的数据格式不正确，请重试或更换模型", "data": []}
+        return {"success": False, "message": str(e), "data": []}
     except AIServiceError as e:
         return {"success": False, "message": str(e), "data": [], "ai_error_status": e.http_status}
     except Exception as e:

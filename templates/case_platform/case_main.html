@@ -372,6 +372,10 @@
                     <h2 class="text-lg font-bold text-gray-800">用例列表</h2>
                 </div>
                 <div class="flex items-center gap-4 text-xs text-gray-400">
+                    <button id="batch_delete_case_btn" disabled
+                            class="flex-shrink-0 inline-flex items-center gap-1.5 bg-white border border-red-200 text-red-500 hover:bg-red-50 hover:border-red-300 py-1.5 px-3.5 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-400 focus:ring-opacity-40 action-btn text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:border-red-200 disabled:text-red-300">
+                        <i class="fas fa-trash-alt text-xs"></i> 一键删除
+                    </button>
                     <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>通过</span>
                     <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-amber-400"></span>待执行</span>
                     <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-red-500"></span>不通过</span>
@@ -870,6 +874,50 @@ $(document).ready(function () {
         window.location.href = baseUrl + "export?" + query;
     });
 
+    // 一键删除按钮：按当前查询条件删除全部匹配用例，无结果时按钮已置灰
+    $("#batch_delete_case_btn").click(function () {
+        if (!totalCount || totalCount === 0) {
+            alert("当前没有查询结果，无法删除");
+            return;
+        }
+        if (!confirm("确定删除当前查询结果的全部 " + totalCount + " 条用例吗？该操作不可恢复。")) {
+            return;
+        }
+        var params = {
+            query_case_id: $("#query_id").val().trim(),
+            name: $("#query_name").val(),
+            hoster_name: $("#query_hoster").val(),
+            case_model: $("#query_tag").val(),
+            case_tag: $("#query_label").val(),
+            status: $("#query_status").val()
+        };
+        $.ajax({
+            url: baseUrl + "batch_delete",
+            type: "POST",
+            contentType: "application/json",
+            data: JSON.stringify(params),
+            beforeSend: function (xhr, settings) {
+                var csrfToken = document.querySelector('[name=csrfmiddlewaretoken]')?.value;
+                if (csrfToken) {
+                    xhr.setRequestHeader("X-CSRFToken", csrfToken);
+                }
+            },
+            success: function (response) {
+                if (response.status === 'success') {
+                    alert(response.message || "删除成功");
+                    currentPage = 1;
+                    performQuery();
+                } else {
+                    alert("删除失败：" + (response.message || "未知错误"));
+                }
+            },
+            error: function (xhr, status, error) {
+                console.error("批量删除失败:", error);
+                alert("批量删除失败：" + (xhr.responseJSON?.message || error));
+            }
+        });
+    });
+
     // 重置查询条件
     $("#reset_query_btn").click(function () {
         $("#query_id").val("");
@@ -1317,6 +1365,9 @@ function updatePaginationControls() {
     } else {
         $("#case_pagination_controls").addClass("hidden");
     }
+
+    // 一键删除按钮：无查询结果时置灰
+    $("#batch_delete_case_btn").prop("disabled", !(totalCount > 0));
 
     // 更新按钮状态
     var hasPrevious = currentPage > 1;
