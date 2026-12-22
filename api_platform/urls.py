@@ -1,5 +1,6 @@
 from django.urls import path
 from api_platform import views
+from ai_core.docs import local as local_docs
 
 urlpatterns = [
     path('api_main_view/', views.api_main_view, name="api_main_view"),
@@ -9,6 +10,7 @@ urlpatterns = [
     # AI 接口用例生成
     path('ai_api_complete/', views.ai_api_complete_view, name='ai_api_complete'),
     path('generate_api_case/', views.generate_api_case, name='generate_api_case'),
+    path('parse_local_docs/', local_docs.parse_local_documents, name='parse_local_docs'),
     path('import_api_cases/', views.import_api_cases, name='import_api_cases'),
     path('create_suggested_api/', views.create_suggested_api, name='create_suggested_api'),
     # 代码覆盖率评估（选用接口用例 + PR 静态评估）
@@ -20,6 +22,7 @@ urlpatterns = [
     path("update_api/", views.update_api, name="update_api"),
     path("query_api/", views.get_api, name="get_api"),
     path("delete_api/", views.delete_api, name="delete_api"),
+    path("batch_delete_api/", views.batch_delete_api, name="batch_delete_api"),
     # 使用接口操作
     path("create_using_api/", views.create_using_api, name="create_using_api"),
     path("update_using_api/", views.update_using_api, name="update_using_api"),
@@ -30,6 +33,7 @@ urlpatterns = [
     path("update_case/", views.update_case, name="update_case"),
     path("query_case/", views.get_case, name="get_case"),
     path("delete_case/", views.delete_case, name="delete_case"),
+    path("batch_delete_case/", views.batch_delete_case, name="batch_delete_case"),
 
     path("create_task/", views.create_task, name="create_cidi"),
     path("update_task/", views.update_task, name="update_task"),

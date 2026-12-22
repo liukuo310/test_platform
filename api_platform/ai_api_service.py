@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""AI 接口用例生成服务：复用 case_platform 的模型注册表与 PR 拉取能力"""
+"""AI 接口用例生成服务：模型调用与 JSON 容错解析统一由 ai_core 提供"""
 import json
 import logging
 
-from case_platform.ai_service import AITestCaseGenerator, AIServiceError, load_json_lenient
+from ai_core import AIServiceError, chat, load_json_lenient
 
 logger = logging.getLogger(__name__)
 
@@ -91,12 +91,12 @@ def generate_api_cases(requirement_text, pr_text, apis, model_id=None):
             pr_section=pr_section,
             api_list=_build_api_list_text(apis),
         )
-        generator = AITestCaseGenerator(model_id=model_id)
         messages = [
             {"role": "system", "content": "你是专业的接口测试用例设计专家，擅长根据代码变更与接口定义设计高覆盖率的接口用例"},
             {"role": "user", "content": prompt},
         ]
-        raw = generator._call_ai_api(messages)
+        # 统一走 ai_core 出口，模型标识由前端传入
+        raw, _truncated = chat(messages, model_id=model_id)
         cases, truncated = _parse_cases_json(raw)
 
         api_map = {api.id: api for api in apis}

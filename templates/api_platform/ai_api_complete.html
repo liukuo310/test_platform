@@ -71,8 +71,24 @@
                     <i class="fas fa-plus"></i> 添加地址
                 </button>
                 <p class="text-xs text-gray-500 mt-2">
-                    <i class="fas fa-info-circle mr-1"></i>填写需求文档链接后，系统会抓取页面内容参与分析（最多 5 个，需为公网可访问地址）；需求文档地址与 PR 地址至少填写一项
+                    <i class="fas fa-info-circle mr-1"></i>填写需求文档链接后，系统会抓取页面内容参与分析（最多 5 个，需为公网可访问地址）；需求文档（地址或本地文件）与 PR 地址至少填写一项
                 </p>
+
+                <!-- 本地 PRD 文档：需求没有在线链接时，直接上传本地文档 -->
+                <div class="mt-4 pt-4 border-t border-dashed border-gray-200">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">
+                        <i class="fas fa-folder-open text-purple-600 mr-1"></i>本地 PRD 文档（可选，可添加多个）
+                    </label>
+                    <input type="file" id="local_prd_input" multiple class="hidden"
+                           accept=".txt,.md,.csv,.json,.log,.xml,.html,.htm,.docx,.xlsx,.xlsm,.pdf">
+                    <button type="button" id="add_local_prd_btn" class="px-4 py-2 bg-white border border-purple-300 hover:bg-purple-50 text-purple-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all duration-200 flex items-center gap-2 text-sm">
+                        <i class="fas fa-plus"></i> 添加本地文件
+                    </button>
+                    <div id="local_prd_list" class="space-y-2 mt-3"></div>
+                    <p class="text-xs text-gray-500 mt-2">
+                        <i class="fas fa-info-circle mr-1"></i>支持 txt、md、docx、xlsx、pdf 等格式（最多 10 个，单个不超过 10MB），内容会读取后与需求文档地址一并分析，不会保存到服务器
+                    </p>
+                </div>
             </div>
 
             <div class="mb-6">
@@ -84,7 +100,7 @@
                     <i class="fas fa-plus"></i> 添加 PR 地址
                 </button>
                 <p class="text-xs text-gray-500 mt-2">
-                    <i class="fas fa-info-circle mr-1"></i>支持 GitHub / Gitee 公开仓库的 Pull Request 链接，系统会读取 PR 的代码变更（diff）参与分析（最多 5 个）；需求文档地址与 PR 地址至少填写一项
+                    <i class="fas fa-info-circle mr-1"></i>支持 GitHub / Gitee 公开仓库的 Pull Request 链接，系统会读取 PR 的代码变更（diff）参与分析（最多 5 个）；需求文档（地址或本地文件）与 PR 地址至少填写一项
                 </p>
             </div>
 
@@ -242,14 +258,80 @@
             row.querySelector('.pr-url-input').focus();
         });
 
+        // ---------- 本地 PRD 文档（上传后由后端解析成正文，随生成请求提交） ----------
+        let localPrdDocs = [];
+
+        function renderLocalPrdDocs() {
+            const list = document.getElementById('local_prd_list');
+            list.innerHTML = '';
+            localPrdDocs.forEach(function(doc, idx) {
+                const row = document.createElement('div');
+                row.className = 'flex items-center justify-between bg-gray-50 border border-gray-200 rounded-lg px-3 py-2';
+                row.innerHTML = `
+                    <div class="flex items-center gap-2 text-sm text-gray-700 min-w-0">
+                        <i class="fas fa-file-lines text-purple-500"></i>
+                        <span class="truncate">${escapeHtml(doc.name)}</span>
+                        <span class="text-xs text-gray-500 whitespace-nowrap">${doc.chars} 字</span>
+                    </div>
+                    <button type="button" class="text-gray-400 hover:text-red-600 px-2" title="移除该文件">
+                        <i class="fas fa-times"></i>
+                    </button>
+                `;
+                row.querySelector('button').addEventListener('click', function() {
+                    localPrdDocs.splice(idx, 1);
+                    renderLocalPrdDocs();
+                });
+                list.appendChild(row);
+            });
+        }
+
+        document.getElementById('add_local_prd_btn').addEventListener('click', function() {
+            document.getElementById('local_prd_input').click();
+        });
+
+        document.getElementById('local_prd_input').addEventListener('change', async function() {
+            const files = Array.from(this.files || []);
+            if (!files.length) return;
+            const btn = document.getElementById('add_local_prd_btn');
+            const form = new FormData();
+            files.forEach(function(f) { form.append('files', f); });
+            btn.disabled = true;
+            btn.classList.add('opacity-60', 'cursor-not-allowed');
+            btn.innerHTML = '<i class="fas fa-spinner loading-spinner"></i> <span>解析中…</span>';
+            try {
+                const resp = await fetch('/api_platform/parse_local_docs/', { method: 'POST', body: form });
+                const json = await resp.json();
+                if (!resp.ok || json.status === 'failed') {
+                    showError(json.message || '本地 PRD 文档解析失败');
+                    return;
+                }
+                (json.data || []).forEach(function(item) {
+                    if (!localPrdDocs.some(function(d) { return d.name === item.name; })) {
+                        localPrdDocs.push(item);
+                    }
+                });
+                renderLocalPrdDocs();
+                if (json.failed && json.failed.length) {
+                    showError('部分文件未解析成功：' + json.failed.join('；'));
+                }
+            } catch (e) {
+                showError('上传失败：' + e.message);
+            } finally {
+                btn.disabled = false;
+                btn.classList.remove('opacity-60', 'cursor-not-allowed');
+                btn.innerHTML = '<i class="fas fa-plus"></i> 添加本地文件';
+                this.value = '';
+            }
+        });
+
         // ---------- AI 生成 ----------
         let generatedCases = [];
 
         async function doGenerate() {
             const requirementUrls = requirementUrlGroup.collect();
             const prUrls = prUrlGroup.collect();
-            if (!requirementUrls.length && !prUrls.length) {
-                showError('请至少填写需求文档地址或 PR 地址中的一项');
+            if (!requirementUrls.length && !prUrls.length && !localPrdDocs.length) {
+                showError('请至少填写需求文档地址、上传本地 PRD 文档或填写 PR 地址中的一项');
                 return;
             }
             const btn = document.getElementById('generate_btn');
@@ -262,6 +344,9 @@
                     body: JSON.stringify({
                         requirement_urls: requirementUrls,
                         pr_urls: prUrls,
+                        local_prd_docs: localPrdDocs.map(function(d) {
+                            return { name: d.name, content: d.content };
+                        }),
                         model_id: document.getElementById('model_select').value
                     })
                 });

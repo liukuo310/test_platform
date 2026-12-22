@@ -302,7 +302,14 @@
             <button id="query_api" class="bg-blue-500 hover:bg-blue-600 text-white py-2 px-4 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-opacity-50 mt-4">查询</button>
         </div>
         <div id="result_list" class="mt-4 bg-white p-4 rounded-md shadow-md h-auto">
-            <h2 class="text-lg font-bold mb-2">查询结果</h2>
+            <div class="flex items-center justify-between mb-2">
+                <h2 class="text-lg font-bold">查询结果</h2>
+                <button id="batch_delete_api_btn" disabled
+                        class="bg-white border border-red-300 text-red-600 hover:bg-red-50 py-1.5 px-3.5 rounded-md text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white"
+                        title="删除当前查询结果的全部接口">
+                    一键删除
+                </button>
+            </div>
             <!-- 添加横向滚动容器 -->
             <div class="overflow-x-auto">
                 <table class="min-w-full divide-y divide-gray-200" id="results_table">
@@ -437,6 +444,7 @@ var baseUrl = "http://127.0.0.1:8000/api_platform/";
 var createApiPath = "create_api/";
 var queryApiPath = "query_api/";
 var deleteApiPath = "delete_api/";
+var batchDeleteApiPath = "batch_delete_api/";
 var updateApiPath = "update_api/";
 var runTestPath = "run_test/";
 
@@ -832,15 +840,69 @@ function performQuery() {
             },
             error: function (xhr, status, error) {
                 console.log("请求失败", error);
+                // 查询无结果时后端返回 404，此时没有可删除的数据，按钮需置灰
+                if (xhr.status === 404) {
+                    totalCount = 0;
+                }
+                refreshBatchDeleteBtn();
                 alert("查询失败: " + (xhr.responseJSON?.message || error));
             }
         });
     }
 
+// 一键删除按钮状态：有查询结果才可点
+function refreshBatchDeleteBtn() {
+    $("#batch_delete_api_btn").prop("disabled", !(totalCount > 0));
+}
+
+// 一键删除：按当前查询条件删除全部匹配接口
+$("#batch_delete_api_btn").click(function () {
+    if (!(totalCount > 0)) {
+        alert("当前没有查询结果，无法删除");
+        return;
+    }
+    if (!confirm("确定删除当前查询结果的全部 " + totalCount + " 个接口吗？该操作不可恢复。")) {
+        return;
+    }
+    var btn = $(this);
+    btn.prop("disabled", true);
+    $.ajax({
+        url: baseUrl + batchDeleteApiPath,
+        type: "POST",
+        contentType: "application/json",
+        data: JSON.stringify({
+            author: $("#query_author").val(),
+            name: $("#query_name").val(),
+            base_url: $("#query_url").val(),
+            api_url: $("#query_api_url").val(),
+            headers: $("#query_headers").val(),
+            body: $("#query_body").val(),
+            annotation: $("#query_annotation").val(),
+            method: $("#query_method").val()
+        }),
+        xhrFields: {withCredentials: true},
+        success: function (response) {
+            if (response.status === "success") {
+                alert(response.message || "删除成功");
+                currentPage = 1;
+                performQuery();
+            } else {
+                alert("删除失败：" + (response.message || "未知错误"));
+                refreshBatchDeleteBtn();
+            }
+        },
+        error: function (xhr) {
+            alert("删除失败：" + (xhr.responseJSON?.message || "请重试"));
+            refreshBatchDeleteBtn();
+        }
+    });
+});
+
 // 更新分页控件
 function updatePaginationControls(pagination) {
     // 更新统计信息
     $("#total_count").text(pagination.total_count || 0);
+    refreshBatchDeleteBtn();
     $("#current_page").text(pagination.current_page || 1);
     $("#total_pages").text(pagination.total_pages || 1);
 

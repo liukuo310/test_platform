@@ -5,6 +5,7 @@ from django.contrib.admin.templatetags.admin_list import result_list
 from django.shortcuts import render
 from django.http import HttpResponse, JsonResponse
 from django.views.generic import View
+from django.db import models, transaction
 from django.db.models import Count, Q
 from api_platform.models import Api, Case, ApiUsing, Task
 from plat.models import User
@@ -72,28 +73,32 @@ def ci_di(request):
 @xframe_options_sameorigin
 def ai_api_complete_view(request):
     """AI 接口用例生成页面（含代码覆盖率分析）"""
-    from case_platform.ai_service import get_model_choices
+    from ai_core import get_model_choices
     return render(request, "api_platform/ai_api_complete.html", context={"ai_models": get_model_choices()})
 
 
 def generate_api_case(request):
     """AI 生成接口用例预览（不入库）"""
-    from case_platform.ai_service import (fetch_pr_diffs, fetch_requirement_docs, MAX_PR_URLS,
-                                          MAX_REQUIREMENT_URLS, AI_MODEL_CONFIG, DEFAULT_MODEL_ID)
+    from ai_core import (AI_MODEL_CONFIG, DEFAULT_MODEL_ID, MAX_LOCAL_DOC_FILES, MAX_PR_URLS,
+                         MAX_REQUIREMENT_URLS, pop_ai_error_status)
+    from ai_core.docs.local import as_local_doc_list
+    from ai_core.docs.web import fetch_pr_diffs, fetch_requirement_docs
     from api_platform.ai_api_service import generate_api_cases
-    from case_platform.ai_service import pop_ai_error_status
     if request.method != "POST":
         return JsonResponse({'message': '仅支持 POST 请求'}, status=405)
     try:
         data = json.loads(request.body)
         requirement_urls = [u.strip() for u in (data.get("requirement_urls") or []) if isinstance(u, str) and u.strip()]
         pr_urls = [u.strip() for u in (data.get("pr_urls") or []) if isinstance(u, str) and u.strip()]
-        if not requirement_urls and not pr_urls:
-            return JsonResponse({'message': '请至少填写需求文档地址或 PR 地址中的一项'}, status=400)
+        local_prd_docs = as_local_doc_list(data.get("local_prd_docs"))
+        if not requirement_urls and not pr_urls and not local_prd_docs:
+            return JsonResponse({'message': '请至少填写需求文档地址、上传本地 PRD 文档或填写 PR 地址中的一项'}, status=400)
         if len(requirement_urls) > MAX_REQUIREMENT_URLS:
             return JsonResponse({'message': f'最多支持 {MAX_REQUIREMENT_URLS} 个需求文档地址'}, status=400)
         if len(pr_urls) > MAX_PR_URLS:
             return JsonResponse({'message': f'最多支持 {MAX_PR_URLS} 个 PR 地址'}, status=400)
+        if len(local_prd_docs) > MAX_LOCAL_DOC_FILES:
+            return JsonResponse({'message': f'最多支持 {MAX_LOCAL_DOC_FILES} 个本地 PRD 文档'}, status=400)
         user_count = request.session.get("user_count")
         if not user_count:
             return JsonResponse({'message': '用户未登录'}, status=401)
@@ -103,13 +108,27 @@ def generate_api_case(request):
         requirement_text, doc_failed = ("", [])
         if requirement_urls:
             requirement_text, doc_failed = fetch_requirement_docs(requirement_urls)
-            if not requirement_text and not pr_urls:
-                return JsonResponse({'message': '需求文档均读取失败：' + '；'.join(doc_failed)}, status=400)
+        # 本地上传的 PRD 与在线需求文档同角色，并到需求文本里
+        if local_prd_docs:
+            local_prd_text = "\n\n".join(
+                f"=== 本地 PRD 文档 {i}：{item['name']} ===\n{item['content']}"
+                for i, item in enumerate(local_prd_docs, start=1)
+            )
+            requirement_text = f"{requirement_text}\n\n【以下为本地上传的 PRD 文档内容】\n{local_prd_text}" if requirement_text \
+                else f"【以下为本地上传的 PRD 文档内容】\n{local_prd_text}"
         pr_text, pr_failed = ("", [])
         if pr_urls:
             pr_text, pr_failed = fetch_pr_diffs(pr_urls)
-            if not pr_text and not requirement_text:
-                return JsonResponse({'message': 'PR 均读取失败：' + '；'.join(pr_failed)}, status=400)
+        if not requirement_text and not pr_text:
+            if doc_failed and pr_failed:
+                reason = '需求文档与 PR 均读取失败：' + '；'.join(doc_failed + pr_failed)
+            elif doc_failed:
+                reason = '需求文档均读取失败：' + '；'.join(doc_failed)
+            elif pr_failed:
+                reason = 'PR 均读取失败：' + '；'.join(pr_failed)
+            else:
+                reason = '未取到可分析的内容，请检查需求文档地址或 PR 地址是否可访问'
+            return JsonResponse({'message': reason}, status=400)
         apis = list(Api.objects.all().order_by("id")[:100])
         result = generate_api_cases(requirement_text, pr_text, apis, model_id=model_id)
         if result["success"]:
@@ -265,7 +284,7 @@ def create_suggested_api(request):
 @xframe_options_sameorigin
 def coverage_eval_view(request):
     """代码覆盖率评估页面：选用接口用例 + PR 的静态语义覆盖评估"""
-    from case_platform.ai_service import get_model_choices
+    from ai_core import get_model_choices
     return render(request, "api_platform/coverage_eval.html", context={"ai_models": get_model_choices()})
 
 
@@ -291,7 +310,8 @@ def eval_case_options(request):
 
 def evaluate_coverage(request):
     """评估所选接口测试用例对 PR 内代码变更的覆盖程度（AI 静态语义评估，不运行代码）"""
-    from case_platform.ai_service import fetch_pr_diffs, MAX_PR_URLS, AI_MODEL_CONFIG, DEFAULT_MODEL_ID, pop_ai_error_status
+    from ai_core import AI_MODEL_CONFIG, DEFAULT_MODEL_ID, MAX_PR_URLS, pop_ai_error_status
+    from ai_core.docs.web import fetch_pr_diffs
     from api_platform.coverage_eval_service import build_cases_text, evaluate_coverage as run_eval
     if request.method != "POST":
         return JsonResponse({'message': '仅支持 POST 请求'}, status=405)
@@ -443,7 +463,15 @@ def get_api(request):
         apis = apis.filter(publish=True)
     apis_query = apis.filter(query).order_by('-id')
     if not apis_query:
-        return JsonResponse({'message': 'API not found'}, status=404)
+        # 查无结果是正常情况（例如刚把当前查询结果删完），返回空列表而不是 404，
+        # 否则前端会把它当成"查询失败"弹错误提示。
+        return JsonResponse({
+            'data': [],
+            'pagination': {
+                'current_page': 1, 'page_size': page_size, 'total_count': 0, 'total_pages': 1,
+                'has_next': False, 'has_previous': False, 'next_page': None, 'previous_page': None
+            }
+        }, status=200)
     paginator = Paginator(apis_query, page_size)
     try:
         paginated_apis = paginator.page(page)
@@ -489,6 +517,39 @@ def delete_api(request):
         return JsonResponse({'message': 'Delete API successfully'}, status=200)
     except Exception as e:
         return JsonResponse({'message': str(e)}, status=500)
+
+
+def _filter_by_char_fields(model, data):
+    """按列表查询的同一口径构造过滤条件：仅对模型自身的文本字段做模糊匹配。
+
+    分页参数、模型上不存在的字段（如前端传来的 author、api_url）一律忽略，
+    保证"删除的条数"与"页面显示的条数"始终一致。
+    """
+    query = Q()
+    field_map = {
+        field.name: field for field in model._meta.fields
+        if isinstance(field, (models.CharField, models.TextField))
+    }
+    for key, value in data.items():
+        if not value or key not in field_map:
+            continue
+        query &= Q(**{f"{key}__icontains": value})
+    return query
+
+
+def batch_delete_api(request):
+    """按当前查询条件批量删除接口（删除接口列表页当前查询结果的全部匹配记录）"""
+    try:
+        data = json.loads(request.body) if request.body else {}
+    except json.JSONDecodeError:
+        return JsonResponse({'message': 'Invalid JSON format'}, status=400)
+
+    query = _filter_by_char_fields(Api, data)
+    count = Api.objects.filter(query).count()
+    if count == 0:
+        return JsonResponse({'status': 'failed', 'message': '当前没有查询结果，无法删除'}, status=400)
+    Api.objects.filter(query).delete()
+    return JsonResponse({'status': 'success', 'message': f'已删除 {count} 个接口', 'deleted_count': count})
 
 
 def update_case(request):
@@ -573,7 +634,15 @@ def get_case(request):
                 query &= Q(**{field_name: value})
         cases_ = cases.filter(query).order_by('-id')
         if not cases_:
-            return JsonResponse({'message': 'Case not found'}, status=404)
+            # 查无结果是正常情况（例如刚把当前查询结果删完），返回空列表而不是 404，
+            # 否则前端会把它当成"查询失败"弹错误提示。
+            return JsonResponse({
+                'data': [],
+                'pagination': {
+                    'current_page': 1, 'page_size': page_size, 'total_count': 0, 'total_pages': 1,
+                    'has_next': False, 'has_previous': False, 'next_page': None, 'previous_page': None
+                }
+            }, status=200)
         paginator = Paginator(cases_, page_size)
         try:
             paginated_cases = paginator.page(page)
@@ -669,6 +738,25 @@ def delete_case(request):
     ApiUsing.objects.filter(case_id=case_id).delete()  # 删除用例关联的接口信息
     case.delete()
     return JsonResponse({'message': 'Delete case successfully'}, status=200)
+
+def batch_delete_case(request):
+    """按当前查询条件批量删除用例（同时清理用例下的关联接口，删除范围与列表查询一致）"""
+    try:
+        data = json.loads(request.body) if request.body else {}
+    except json.JSONDecodeError:
+        return JsonResponse({'message': 'Invalid JSON format'}, status=400)
+
+    query = _filter_by_char_fields(Case, data)
+    case_ids = list(Case.objects.filter(query).values_list("id", flat=True))
+    if not case_ids:
+        return JsonResponse({'status': 'failed', 'message': '当前没有查询结果，无法删除'}, status=400)
+    # 事务内删除，用例与关联接口要么一起删掉，要么都不删，避免留下指向已删用例的脏关联
+    with transaction.atomic():
+        ApiUsing.objects.filter(case_id__in=case_ids).delete()
+        Case.objects.filter(id__in=case_ids).delete()
+    return JsonResponse({'status': 'success', 'message': f'已删除 {len(case_ids)} 条用例',
+                         'deleted_count': len(case_ids)})
+
 
 def update_using_api(request):
     """修改接口关联信息"""
