@@ -440,24 +440,44 @@
         const DEFAULT_API_BASE = 'http://127.0.0.1:8000/';
 
         function collectSuggestedApis() {
-            // 从所有用例步骤中收集 api_id 为 0 的步骤，按 方法+路径+名称 去重
+            // 从所有用例步骤中收集 api_id 为 0 的步骤，按 方法+路径 去重。
+            // 平台的理念是「用例使用接口」：接口是通用的，入参由用例规定，
+            // 所以同一个方法+路径只能算一个接口，不同场景（错误密码、token 状态等）
+            // 不应当作不同接口重复登记。名称与入参只需一份可用示例。
             const map = new Map();
+            const hasContent = function(v) {
+                return v && typeof v === 'object' && Object.keys(v).length > 0;
+            };
+            const isGeneric = function(n) {
+                return n && n.indexOf('（') < 0 && n.indexOf('(') < 0;
+            };
             generatedCases.forEach(function(c) {
                 (c.steps || []).forEach(function(s) {
                     if (s.api_id && Number(s.api_id) !== 0) return;
-                    const method = String(s.method || 'GET').toUpperCase();
-                    const path = String(s.api_path || '').trim();
+                    const method = String(s.method || 'GET').trim().toUpperCase();
+                    const path = String(s.api_path || '').trim().replace(/^\/+|\/+$/g, '');
                     const name = String(s.api_name || '').trim();
-                    const key = method + '|' + path + '|' + name;
-                    if (map.has(key)) return;
+                    const key = method + '|' + path;
+                    const hit = map.get(key);
+                    if (hit) {
+                        // 补齐空缺：名称或入参示例可能某条步骤没给。
+                        // 名称优先用不带场景后缀的功能名（「用户登录」优于「用户登录（错误密码1）」）
+                        if (name && name !== hit.name && (!hit.name || hit.name === '未命名接口' || (!isGeneric(hit.name) && isGeneric(name)))) {
+                            hit.name = name;
+                        }
+                        if (!hasContent(hit.params) && hasContent(s.params)) hit.params = s.params;
+                        if (!hasContent(hit.headers) && hasContent(s.headers)) hit.headers = s.headers;
+                        if (!hasContent(hit.body) && hasContent(s.body)) hit.body = s.body;
+                        return;
+                    }
                     map.set(key, {
                         key: key,
                         name: name || '未命名接口',
                         method: method,
                         path: path,
-                        params: s.params || {},
-                        headers: s.headers || {},
-                        body: s.body || {},
+                        params: hasContent(s.params) ? s.params : {},
+                        headers: hasContent(s.headers) ? s.headers : {},
+                        body: hasContent(s.body) ? s.body : {},
                         created: false,
                     });
                 });

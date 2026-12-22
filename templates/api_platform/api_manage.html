@@ -210,7 +210,7 @@
             <h2 class="text-xl font-bold mb-4">创建接口</h2>
             <div class="mb-3">
                 <label for="api_name" class="block text-sm font-medium text-gray-700">接口名称</label>
-                <input type="text" id="api_name" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                <input type="text" id="api_name" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm" maxlength="60">
             </div>
 
             <div class="mb-3">
@@ -226,7 +226,7 @@
 
             <div class="mb-3">
                 <label for="create_api_path" class="block text-sm font-medium text-gray-700">接口路径</label>
-                <input type="text" id="create_api_path" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                <input type="text" id="create_api_path" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm" maxlength="60">
             </div>
 
             <div class="mb-3">
@@ -248,7 +248,7 @@
             </div>
             <div class="mb-4">
                 <label for="create_annotation" class="block text-sm font-medium text-gray-700">注释</label>
-                <input type="text" id="create_annotation" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                <input type="text" id="create_annotation" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm" maxlength="60">
             </div>
             <button id="confirm_create" class="bg-blue-500 hover:bg-blue-600 text-white py-2 px-4 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-opacity-50">确定</button>
         </div>
@@ -397,17 +397,17 @@
 
             <div class="mb-3">
                 <label for="edit_api_name" class="block text-sm font-medium text-gray-700">接口名称</label>
-                <input type="text" id="edit_api_name" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                <input type="text" id="edit_api_name" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm" maxlength="60">
             </div>
 
             <div class="mb-3">
                 <label for="edit_url" class="block text-sm font-medium text-gray-700">域名</label>
-                <input type="text" id="edit_url" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                <input type="text" id="edit_url" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm" maxlength="60">
             </div>
 
             <div class="mb-3">
                 <label for="edit_api_path" class="block text-sm font-medium text-gray-700">接口路径</label>
-                <input type="text" id="edit_api_path" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                <input type="text" id="edit_api_path" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm" maxlength="60">
             </div>
 
             <div class="mb-3">
@@ -429,9 +429,20 @@
             </div>
             <div class="mb-4">
                 <label for="edit_annotation" class="block text-sm font-medium text-gray-700">注释</label>
-                <input type="text" id="edit_annotation" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                <input type="text" id="edit_annotation" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm" maxlength="60">
             </div>
             <button id="confirm_edit" class="bg-blue-500 hover:bg-blue-600 text-white py-2 px-4 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-opacity-50">确定</button>
+        </div>
+    </div>
+
+
+    <!-- 长度超限统一提示窗 -->
+    <div id="overlong_modal" style="display:none;position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.45);z-index:9999;">
+        <div style="max-width:520px;margin:12vh auto;background:#fff;border-radius:8px;padding:22px;box-shadow:0 10px 30px rgba(0,0,0,.2);">
+            <h3 style="font-size:17px;font-weight:700;color:#b91c1c;margin-bottom:10px;">内容超出长度限制</h3>
+            <p id="overlong_first" style="color:#374151;margin-bottom:6px;"></p>
+            <p id="overlong_extra" style="font-size:13px;color:#6b7280;margin-bottom:16px;"></p>
+            <button id="overlong_close" style="background:#3b82f6;color:#fff;padding:6px 18px;border-radius:6px;">我知道了</button>
         </div>
     </div>
 
@@ -453,6 +464,25 @@ var currentPage = 1;
 var pageSize = 10;
 var totalPage = 1;
 var totalCount = 0;
+
+// 编辑弹窗没有展示入参字段，先暂存原值，提交时原样带回，避免被清空
+var editOriginalParams = {};
+
+// 后端超长提示里的字段名 -> 页面输入框
+var CREATE_FIELD_DOM = {
+    api_name: '#api_name',
+    api_url: '#create_url',
+    api_path: '#create_api_path',
+    api_method: '#create_method',
+    api_desc: '#create_annotation'
+};
+var EDIT_FIELD_DOM = {
+    api_name: '#edit_api_name',
+    api_url: '#edit_url',
+    api_path: '#edit_api_path',
+    api_method: '#edit_method',
+    api_desc: '#edit_annotation'
+};
 
 $(document).ready(function () {
     console.log("页面加载时的 cookies:", document.cookie);
@@ -516,19 +546,8 @@ $(document).ready(function () {
                 $("#test_loading_indicator").addClass("hidden");
                 $("#start_test_btn").prop("disabled", false).removeClass("opacity-50");
 
-                // 显示测试结果
-                var resultHtml = '<div class="space-y-4">';
-                resultHtml += '<div class="bg-green-50 border-l-4 border-green-500 p-3 rounded">';
-                resultHtml += '<p class="text-green-700 font-semibold"><i class="fas fa-check-circle"></i> 测试成功</p>';
-                resultHtml += '</div>';
-
-                resultHtml += '<div class="bg-white border border-gray-300 rounded p-3">';
-                resultHtml += '<p class="text-sm font-semibold text-gray-700 mb-2">返回结果：</p>';
-                resultHtml += '<pre class="bg-gray-100 p-3 rounded overflow-x-auto text-sm">' + JSON.stringify(response.data, null, 2) + '</pre>';
-                resultHtml += '</div>';
-                resultHtml += '</div>';
-
-                $("#test_result_content").html(resultHtml);
+                // 按后端真实结果渲染，成功失败不再一刀切
+                $("#test_result_content").html(renderApiRunResult(response.data));
             },
             error: function(xhr, status, error) {
                 // 隐藏加载动画
@@ -542,7 +561,8 @@ $(document).ready(function () {
 
                 errorHtml += '<div class="bg-white border border-gray-300 rounded p-3 mt-3">';
                 errorHtml += '<p class="text-sm font-semibold text-gray-700 mb-2">错误信息：</p>';
-                errorHtml += '<pre class="bg-gray-100 p-3 rounded overflow-x-auto text-sm text-red-600">' + (xhr.responseJSON?.message || error || '未知错误') + '</pre>';
+                errorHtml += '<pre class="bg-gray-100 p-3 rounded overflow-x-auto text-sm text-red-600">'
+                          + escHtml((xhr.responseJSON && xhr.responseJSON.message) || error || '未知错误') + '</pre>';
                 errorHtml += '</div>';
 
                 $("#test_result_content").html(errorHtml);
@@ -664,7 +684,7 @@ $(document).ready(function () {
                 console.log("成功请求");
                 alert("创建接口成功");
                 $("#myModal").css("display", "none");
-                $("#create_name").val("");
+                $("#api_name").val("");
                 $("#create_url").val("http://127.0.0.1:8000");
                 $("#create_url_custom").val("").addClass("hidden");
                 $("#create_api_path").val("");
@@ -672,10 +692,13 @@ $(document).ready(function () {
                 $("#create_headers").val("");
                 $("#create_body").val("");
                 $("#create_annotation").val("");
+                clearFieldErrors();
             },
             error: function (xhr, status, error) {
                 console.log("请求失败", xhr.responseText);
-                alert("请求失败: " + (xhr.responseText || error));
+                if (!showOverlongFeedback(xhr.responseJSON, CREATE_FIELD_DOM)) {
+                    alert("请求失败: " + ((xhr.responseJSON && xhr.responseJSON.message) || error || "未知错误"));
+                }
             }
         });
     });
@@ -748,15 +771,15 @@ function performQuery() {
     console.log("当前浏览器所有 cookies:", document.cookie);
     var fullQueryApiUrl = baseUrl + queryApiPath;
 
-    // 构建查询数据对象
+    // 构建查询数据对象（字段名须与接口表字段一致，否则后端会当作无效条件忽略）
     var queryData = {
-        author: $("#query_author").val(),
+        hoster_name: $("#query_author").val(),
         name: $("#query_name").val(),
         base_url: $("#query_url").val(),
-        api_url: $("#query_api_url").val(),
+        api_path: $("#query_api_url").val(),
         headers: $("#query_headers").val(),
         body: $("#query_body").val(),
-        annotation: $("#query_annotation").val(),
+        desc: $("#query_annotation").val(),
         // 添加分页参数
         page: currentPage,
         page_size: pageSize
@@ -871,13 +894,13 @@ $("#batch_delete_api_btn").click(function () {
         type: "POST",
         contentType: "application/json",
         data: JSON.stringify({
-            author: $("#query_author").val(),
+            hoster_name: $("#query_author").val(),
             name: $("#query_name").val(),
             base_url: $("#query_url").val(),
-            api_url: $("#query_api_url").val(),
+            api_path: $("#query_api_url").val(),
             headers: $("#query_headers").val(),
             body: $("#query_body").val(),
-            annotation: $("#query_annotation").val(),
+            desc: $("#query_annotation").val(),
             method: $("#query_method").val()
         }),
         xhrFields: {withCredentials: true},
@@ -1054,6 +1077,10 @@ $(document).on('click', '.edit-btn', function() {
 
     $('#edit_annotation').val(apiData.desc || '');
 
+    // 入参不在弹窗里展示，先存下来，提交时带回，否则会被清空
+    editOriginalParams = apiData.params || {};
+    clearFieldErrors();
+
     // 显示编辑弹窗
     $('#editModal').show();
 });
@@ -1068,14 +1095,46 @@ $('#confirm_edit').click(function() {
     var editApiUrl = baseUrl + updateApiPath;
     var apiId = $('#edit_api_id').val();
 
+    // 与新建接口保持同一口径：请求头、请求体都解析成对象再提交
+    var editHeadersValue = $('#edit_headers').val().trim();
+    var editParsedHeaders = {};
+    if (editHeadersValue) {
+        try {
+            editParsedHeaders = JSON.parse(editHeadersValue);
+        } catch (e) {
+            alert('请求头格式错误，请输入合法的 JSON 字典格式');
+            return;
+        }
+        if (typeof editParsedHeaders !== 'object' || Array.isArray(editParsedHeaders)) {
+            alert('请求头必须是字典格式（JSON对象）');
+            return;
+        }
+    }
+
+    var editBodyValue = $('#edit_body').val().trim();
+    var editParsedBody = {};
+    if (editBodyValue) {
+        try {
+            editParsedBody = JSON.parse(editBodyValue);
+        } catch (e) {
+            alert('请求体格式错误，请输入合法的 JSON 字典格式');
+            return;
+        }
+        if (typeof editParsedBody !== 'object' || Array.isArray(editParsedBody)) {
+            alert('请求体必须是字典格式（JSON对象），例如: {"key": "value"}');
+            return;
+        }
+    }
+
     var editData = {
         api_id: parseInt(apiId),
         api_name: $('#edit_api_name').val(),
         api_url: $('#edit_url').val(),
         api_path: $('#edit_api_path').val(),
         api_method: $('#edit_method').val(),
-        api_header: $('#edit_headers').val(),
-        api_body: $('#edit_body').val(),
+        api_header: editParsedHeaders,
+        api_body: editParsedBody,
+        api_params: editOriginalParams,   // 弹窗不展示入参，原样带回避免被清空
         api_desc: $('#edit_annotation').val()
     };
 
@@ -1100,16 +1159,31 @@ $('#confirm_edit').click(function() {
             row.children().eq(3).text(editData.api_url);  // 域名
             row.children().eq(4).text(editData.api_path); // 接口路径
             row.children().eq(5).text(editData.api_method); // 请求方式
-            row.children().eq(6).text(editData.api_header); // 请求头
-            row.children().eq(7).text(editData.api_body);   // 请求体
+            row.children().eq(6).text(JSON.stringify(editData.api_header)); // 请求头
+            row.children().eq(7).text(JSON.stringify(editData.api_body));   // 请求体
             row.children().eq(8).text(editData.api_desc);   // 注释
+            row.find('.edit-btn').closest('tr').data('api-data', Object.assign(
+                row.data('api-data') || {},
+                {
+                    name: editData.api_name,
+                    base_url: editData.api_url,
+                    api_path: editData.api_path,
+                    method: editData.api_method,
+                    headers: editData.api_header,
+                    body: editData.api_body,
+                    params: editData.api_params,
+                    desc: editData.api_desc
+                }
+            ));
 
             $('#editModal').hide();
             alert('接口修改成功');
         },
         error: function(xhr, status, error) {
             console.error('修改接口失败:', error);
-            alert('修改接口失败: ' + (xhr.responseJSON?.message || '请重试'));
+            if (!showOverlongFeedback(xhr.responseJSON, EDIT_FIELD_DOM)) {
+                alert('修改接口失败: ' + ((xhr.responseJSON && xhr.responseJSON.message) || error || '请重试'));
+            }
         }
     });
 });
@@ -1166,18 +1240,9 @@ $(document).on('click', '.delete-btn', function() {
             }
         },
         success: function(response) {
-            // 删除成功，移除对应的表格行
-            button.closest('tr').fadeOut(300, function() {
-                $(this).remove();
-
-                // 检查是否还有数据行，如果没有则显示"无数据"提示
-                var tableBody = $('#results table tbody');
-                if (tableBody.find('tr').length === 0) {
-                    tableBody.append('<tr><td colspan="12" class="px-6 py-4 text-center text-sm text-gray-500">暂无数据</td></tr>');
-                }
-            });
-
+            // 重新查询，保证分页和总数与后端一致
             alert('接口删除成功');
+            performQuery();
         },
         error: function(xhr, status, error) {
             // 恢复按钮状态
@@ -1256,6 +1321,122 @@ $(document).on('click', '.publish-btn', function() {
     });
 });
 
+
+
+// ===== 长度超限反馈：清空标红 + 统一提示窗 =====
+function clearFieldErrors() {
+    $('.field-overlong').removeClass('field-overlong')
+        .css({'border-color': '', 'box-shadow': ''});
+}
+
+function showOverlongFeedback(resp, domMap) {
+    var overflow = resp && resp.data && resp.data.overflow;
+    if (!overflow || !overflow.length) {
+        return false;
+    }
+
+    clearFieldErrors();
+
+    var first = overflow[0];
+    var firstLabel = first.label || first.field || '字段';
+    $('#overlong_first').text('「' + firstLabel + '」超出长度限制：当前 '
+        + first.length + ' 字，最多 ' + first.limit + ' 字。');
+
+    if (overflow.length > 1) {
+        var restLabels = [];
+        for (var i = 1; i < overflow.length; i++) {
+            restLabels.push(overflow[i].label || overflow[i].field);
+        }
+        $('#overlong_extra').text('另有 ' + (overflow.length - 1) + ' 处同样超长：'
+            + restLabels.join('、') + '。已全部标红，请逐条改短后重新提交。');
+    } else {
+        $('#overlong_extra').text('请缩短后重新提交，内容不会被自动截断。');
+    }
+
+    // 把每一处超长的输入框标红，方便一眼定位
+    for (var j = 0; j < overflow.length; j++) {
+        var sel = domMap ? domMap[overflow[j].field] : '';
+        if (sel) {
+            $(sel).addClass('field-overlong')
+                .css({'border-color': '#ef4444', 'box-shadow': '0 0 0 2px rgba(239,68,68,.25)'});
+        }
+    }
+
+    $('#overlong_modal').show();
+    return true;
+}
+
+$(document).on('click', '#overlong_close', function() {
+    $('#overlong_modal').hide();
+});
+
+
+// ===== 接口调试结果渲染（后端返回 ok / status_code / assert / error）=====
+function escHtml(s) {
+    if (s === null || s === undefined) return '';
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function renderApiRunResult(data) {
+    if (!data) {
+        return '<div class="bg-red-50 border-l-4 border-red-500 p-3 rounded">'
+             + '<p class="text-red-700 font-semibold">未获取到运行结果</p></div>';
+    }
+
+    var ok = !!data.ok;
+    var html = '<div class="space-y-4">';
+    var boxClass = ok ? 'bg-green-50 border-green-500' : 'bg-red-50 border-red-500';
+    var textClass = ok ? 'text-green-700' : 'text-red-700';
+    var icon = ok ? 'fa-check-circle' : 'fa-times-circle';
+    var title = ok ? '接口运行成功' : '接口运行失败';
+    html += '<div class="' + boxClass + ' border-l-4 p-3 rounded">';
+    html += '<p class="' + textClass + ' font-semibold"><i class="fas ' + icon + '"></i> ' + title + '</p>';
+    html += '</div>';
+
+    var req = data.request || {};
+    html += '<div class="bg-white border border-gray-300 rounded p-3">';
+    html += '<div class="text-sm space-y-1">';
+    if (req.method || req.url) {
+        html += '<p><span class="text-gray-500">请求：</span>' + escHtml(req.method || '') + ' '
+              + escHtml(req.url || '') + '</p>';
+    }
+    if (data.status_code) {
+        html += '<p><span class="text-gray-500">状态码：</span>' + escHtml(data.status_code) + '</p>';
+    }
+    var asrt = data.assert || {};
+    if (asrt.text) {
+        html += '<p><span class="text-gray-500">预期结果：</span>' + escHtml(asrt.text) + '</p>';
+    }
+    if (asrt.passed === true) {
+        html += '<p class="text-green-600"><i class="fas fa-check"></i> '
+              + escHtml(asrt.reason || '断言通过') + '</p>';
+    } else if (asrt.passed === false) {
+        html += '<p class="text-red-600"><i class="fas fa-times"></i> '
+              + escHtml(asrt.reason || '断言未通过') + '</p>';
+    } else if (asrt.passed === null) {
+        html += '<p class="text-amber-600"><i class="fas fa-exclamation-triangle"></i> '
+              + escHtml(asrt.reason || '无法自动判定，请人工核对') + '</p>';
+    }
+    if (data.error) {
+        html += '<p class="text-red-600"><i class="fas fa-times"></i> ' + escHtml(data.error) + '</p>';
+    }
+    html += '</div>';
+
+    if (data.response !== null && data.response !== undefined) {
+        var bodyText;
+        try {
+            bodyText = typeof data.response === 'string'
+                ? data.response : JSON.stringify(data.response, null, 2);
+        } catch (e) {
+            bodyText = String(data.response);
+        }
+        html += '<pre class="bg-gray-100 p-3 rounded overflow-x-auto text-sm mt-2">'
+              + escHtml(bodyText) + '</pre>';
+    }
+    html += '</div></div>';
+    return html;
+}
 
 </script>
 
