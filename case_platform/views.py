@@ -7,7 +7,8 @@ from django.http import JsonResponse, HttpResponse
 from django.views.decorators.http import require_http_methods
 from case_platform.models import TestCase
 from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
-from case_platform.ai_service import generate_test_case_view, get_model_choices
+from case_platform.ai_service import generate_test_case_view
+from ai_core import get_model_choices
 
 
 logger = logging.getLogger(__name__)

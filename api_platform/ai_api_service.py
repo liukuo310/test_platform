@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""AI 接口用例生成服务：复用 case_platform 的模型注册表与 PR 拉取能力"""
+"""AI 接口用例生成服务：模型调用与 JSON 容错解析统一由 ai_core 提供"""
 import json
 import logging
 
-from case_platform.ai_service import AITestCaseGenerator, AIServiceError, load_json_lenient
+from ai_core import AIServiceError, chat, load_json_lenient
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +25,8 @@ API_CASE_PROMPT = """
 3. 每个步骤给出该次调用的请求参数 params、请求体 body、请求头 headers（JSON 对象，可为空对象）
 4. assert_result 填写对该步骤响应的具体断言描述（如：code 等于 200 且 message 为 登录成功）
 5. api_path 每个步骤都必须填写，不能留空：api_id 有效时填该接口在清单中的路径；api_id 为 0 时必须从 PR 代码（路由注册、视图函数路径）或需求描述中推断出真实请求路径，形如 demo_biz/api/wallet/recharge/（不带域名、不带前导斜杠、以斜杠结尾）
-6. 如果接口清单中没有合适的接口，api_id 填 0，并同时给出 api_name、api_path、method 三项，便于平台把该接口登记到接口管理中
+6. 接口按「请求方式 + 接口路径」唯一：同一个 method + api_path 只能对应一个接口，不要为不同测试场景（如错误密码 1、错误密码 2、token 过期、token 正常等）另起新接口。这些场景差异一律通过该步骤的 params / body / headers / assert_result 来表达。api_name 用接口本身的功能名（如「用户登录」），不要带场景后缀。api_id 为 0 时给出的 api_name、api_path、method 必须能在平台里唯一定位到一个接口
+7. body / params 为该接口的可用示例入参，填一组能正常调通的真实值即可（如已存在的账号密码），不需要按场景穷举，入参由各用例步骤自己规定
 
 请严格按照以下 JSON 格式返回（不要包含其他文本）：
 {{
@@ -91,12 +92,12 @@ def generate_api_cases(requirement_text, pr_text, apis, model_id=None):
             pr_section=pr_section,
             api_list=_build_api_list_text(apis),
         )
-        generator = AITestCaseGenerator(model_id=model_id)
         messages = [
             {"role": "system", "content": "你是专业的接口测试用例设计专家，擅长根据代码变更与接口定义设计高覆盖率的接口用例"},
             {"role": "user", "content": prompt},
         ]
-        raw = generator._call_ai_api(messages)
+        # 统一走 ai_core 出口，模型标识由前端传入
+        raw, _truncated = chat(messages, model_id=model_id)
         cases, truncated = _parse_cases_json(raw)
 
         api_map = {api.id: api for api in apis}

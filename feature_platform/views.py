@@ -4,7 +4,7 @@ from django.views.decorators.csrf import csrf_exempt
 import json
 
 from feature_platform import ai_assistant_service
-from case_platform.ai_service import get_model_choices, pop_ai_error_status
+from ai_core import get_model_choices, pop_ai_error_status
 
 
 def feature_platform_view(request):

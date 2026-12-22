@@ -10,14 +10,11 @@
 import json
 import logging
 
-import requests
-
-from case_platform.ai_service import (
-    AI_MODEL_CONFIG,
-    AI_REQUEST_READ_TIMEOUT,
-    DEFAULT_MODEL_ID,
+from ai_core import (
     AIServiceError,
-    _describe_ai_error,
+    chat,
+    extract_json_object,
+    get_model_config,
 )
 
 logger = logging.getLogger(__name__)
@@ -157,83 +154,6 @@ SYSTEM_PROMPT_TEMPLATE = """你是测试平台「业务功能后台」的操作�
 3. 用户没提到的值不要自己编，宁可写 clarify_question 追问。"""
 
 
-def _get_model_config(model_id):
-    """取模型配置，未指定或无效时回落到默认模型"""
-    cfg = AI_MODEL_CONFIG.get(model_id) or AI_MODEL_CONFIG.get(DEFAULT_MODEL_ID)
-    if not cfg:
-        raise AIServiceError("模型服务未配置，请联系管理员检查配置", 502)
-    return cfg
-
-
-def _call_chat_api(cfg, messages):
-    """调用模型对话接口返回文本；报错统一翻译成中文提示"""
-    headers = {
-        "Content-Type": "application/json",
-        "Authorization": f"Bearer {cfg['api_key']}",
-    }
-    payload = {
-        "model": cfg["model"],
-        "messages": messages,
-        "temperature": 0.3,
-        "max_tokens": 2500,
-    }
-    try:
-        response = requests.post(
-            cfg["api_url"],
-            json=payload,
-            headers=headers,
-            timeout=(10, AI_REQUEST_READ_TIMEOUT),
-        )
-        if response.status_code != 200:
-            raw_error = (response.text or "")[:500]
-            hint, http_status = _describe_ai_error(response.status_code, raw_error)
-            logger.error(
-                f"AI 助手识别返回异常 HTTP {response.status_code}，模型={cfg['model']}，"
-                f"原始报错={raw_error}，前端提示={hint}"
-            )
-            raise AIServiceError(hint, http_status)
-
-        return response.json()["choices"][0]["message"]["content"]
-
-    except AIServiceError:
-        raise
-    except requests.exceptions.Timeout:
-        logger.warning(f"AI 助手识别超时（读超时 {AI_REQUEST_READ_TIMEOUT}s），模型={cfg['model']}")
-        raise AIServiceError(f"模型服务响应超时（超过 {AI_REQUEST_READ_TIMEOUT} 秒未返回），请稍后重试", 504)
-    except requests.exceptions.RequestException as e:
-        logger.warning(f"AI 助手识别网络请求失败: {type(e).__name__}: {str(e)[:200]}")
-        raise AIServiceError("无法连接模型服务，请检查网络后重试", 502)
-    except (KeyError, ValueError) as e:
-        logger.error(f"AI 助手识别解析响应失败: {str(e)}", exc_info=True)
-        raise AIServiceError("模型服务返回内容异常，请重试或更换模型", 502)
-
-
-def _extract_json(text):
-    """从模型输出里抠出 JSON 对象，兼容带代码块标记或前后有废话的情况"""
-    if not text:
-        return None
-    cleaned = str(text).strip()
-    for fence in ("```json", "```"):
-        if cleaned.startswith(fence):
-            cleaned = cleaned[len(fence):].strip()
-    if cleaned.endswith("```"):
-        cleaned = cleaned[:-3].strip()
-
-    try:
-        return json.loads(cleaned)
-    except json.JSONDecodeError:
-        pass
-
-    # 退化处理：截取第一个 { 到最后一个 }
-    start, end = cleaned.find("{"), cleaned.rfind("}")
-    if start >= 0 and end > start:
-        try:
-            return json.loads(cleaned[start:end + 1])
-        except json.JSONDecodeError:
-            return None
-    return None
-
-
 def _known_fields():
     """{(表名, 字段名)} 集合，用于把模型幻觉出来的字段挑出来"""
     pairs = set()
@@ -270,16 +190,21 @@ def parse_change_request(message, model_id=None):
         return {"success": False, "message": "请先描述你想修改什么"}
 
     try:
-        cfg = _get_model_config(model_id)
+        cfg = get_model_config(model_id)
         system_prompt = SYSTEM_PROMPT_TEMPLATE.format(
             data_dict=json.dumps(DATA_DICT, ensure_ascii=False)
         )
-        raw = _call_chat_api(cfg, [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": message.strip()[:2000]},
-        ])
+        raw, _truncated = chat(
+            [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": message.strip()[:2000]},
+            ],
+            model_id=model_id,
+            temperature=0.3,
+            max_tokens=2500,
+        )
 
-        parsed = _extract_json(raw)
+        parsed = extract_json_object(raw)
         if not isinstance(parsed, dict):
             logger.warning(f"AI 助手输出无法解析为 JSON，原始输出前 300 字：{str(raw)[:300]}")
             return {"success": False,

@@ -7,16 +7,16 @@ from django.http import JsonResponse
 from django.shortcuts import render
 from django.views.decorators.csrf import csrf_exempt
 
-from case_platform.ai_service import (
-    AITestCaseGenerator,
-    AIServiceError,
-    pop_ai_error_status,
-    fetch_pr_diffs,
-    get_model_choices,
-    MAX_PR_URLS,
+from ai_core import (
     AI_MODEL_CONFIG,
     DEFAULT_MODEL_ID,
+    AIServiceError,
+    MAX_PR_URLS,
+    chat,
+    get_model_choices,
+    pop_ai_error_status,
 )
+from ai_core.docs.web import fetch_pr_diffs
 
 logger = logging.getLogger(__name__)
 
@@ -177,12 +177,11 @@ def evaluate_coverage(cases_text, pr_text, model_id=None):
     """AI 静态评估用例对 PR 变更的覆盖程度，返回 {"success", "message", "data"}"""
     try:
         prompt = COVERAGE_EVAL_PROMPT.format(cases_text=cases_text, pr_text=pr_text)
-        generator = AITestCaseGenerator(model_id=model_id)
         messages = [
             {"role": "system", "content": "你是专业的测试覆盖评估专家，擅长将测试用例与代码变更逐一匹配并给出严谨的覆盖判断"},
             {"role": "user", "content": prompt},
         ]
-        raw = generator._call_ai_api(messages)
+        raw, _truncated = chat(messages, model_id=model_id)
         parsed = _parse_eval_json(raw)
 
         change_points = []

@@ -110,15 +110,20 @@
                 </div>
                 <div class="mb-3">
                     <label for="create_models" class="block text-sm font-medium text-gray-700">模块</label>
-                    <input type="text" id="create_models" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                    <select id="create_models" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm bg-white"></select>
                 </div>
                 <div class="mb-3">
                     <label for="create_tag" class="block text-sm font-medium text-gray-700">标签</label>
-                    <input type="text" id="create_tag" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                    <select id="create_tag" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm bg-white"></select>
                 </div>
                 <div class="mb-3">
                     <label for="create_emails" class="block text-sm font-medium text-gray-700">邮箱</label>
                     <input type="text" id="create_emails" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                </div>
+                <div class="mb-3 col-span-2">
+                    <label for="create_case_ids" class="block text-sm font-medium text-gray-700">用例ID</label>
+                    <input type="text" id="create_case_ids" placeholder="多个用逗号或空格分隔，例如: 1,5,12" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                    <p class="mt-1 text-xs text-gray-500">这里填的用例会和上面模块、标签命中的用例合并成一个任务一起跑（取并集，不按发布状态过滤）。</p>
                 </div>
                 <div class="mb-3 col-span-2">
                     <label for="create_runtime" class="block text-sm font-medium text-gray-700">运行时间</label>
@@ -141,15 +146,20 @@
             </div>
             <div class="mb-3">
                 <label for="edit_models" class="block text-sm font-medium text-gray-700">模块</label>
-                <input type="text" id="edit_models" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                <select id="edit_models" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm bg-white"></select>
             </div>
             <div class="mb-3">
                 <label for="edit_tag" class="block text-sm font-medium text-gray-700">标签</label>
-                <input type="text" id="edit_tag" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                <select id="edit_tag" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm bg-white"></select>
             </div>
             <div class="mb-3">
                 <label for="edit_emails" class="block text-sm font-medium text-gray-700">邮箱</label>
                 <input type="text" id="edit_emails" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+            </div>
+            <div class="mb-3">
+                <label for="edit_case_ids" class="block text-sm font-medium text-gray-700">用例ID</label>
+                <input type="text" id="edit_case_ids" placeholder="多个用逗号或空格分隔，例如: 1,5,12" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                <p class="mt-1 text-xs text-gray-500">与模块、标签命中的用例合并成一个任务一起跑（取并集）。</p>
             </div>
             <div class="mb-4">
                 <label for="edit_runtime" class="block text-sm font-medium text-gray-700">运行时间</label>
@@ -168,6 +178,7 @@
                 <p class="text-sm text-blue-700"><strong>任务名称:</strong> <span id="test_task_name"></span></p>
                 <p class="text-sm text-blue-700"><strong>模块:</strong> <span id="test_task_model"></span></p>
                 <p class="text-sm text-blue-700"><strong>标签:</strong> <span id="test_task_tag"></span></p>
+                <p class="text-sm text-blue-700"><strong>用例ID:</strong> <span id="test_task_case_ids"></span></p>
             </div>
             <div class="mb-4 flex gap-3">
                 <button id="start_test_btn" class="bg-green-500 hover:bg-green-600 text-white py-2 px-6 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-opacity-50 flex items-center gap-2">
@@ -259,6 +270,8 @@
 
 </body>
 
+{{ case_modules|json_script:"case-modules" }}
+{{ case_tags|json_script:"case-tags" }}
 <script src="/static/js/jquery-1.10.2.min.js"></script>
 <script>
 var baseUrl = "http://127.0.0.1:8000/api_platform/";
@@ -273,8 +286,33 @@ var pageSize = 10;
 var totalPage = 1;
 var totalCount = 0;
 
+// 模块/标签可选项由后端下发（用例表里已有的 model/tag 值）。
+// 运行任务是按「模块/标签 精确等于」筛用例的，所以下拉里只能放真实存在的值。
+var CASE_MODULES = JSON.parse(document.getElementById('case-modules').textContent);
+var CASE_TAGS = JSON.parse(document.getElementById('case-tags').textContent);
+
+function fillCaseOptions(sel, list, cur) {
+    var $sel = $(sel).empty();
+    cur = cur || '';
+    $sel.append($('<option>', {value: '', text: '不限（跑全部用例）'}));
+    var vals = (list || []).slice();
+    // 老任务存过的值可能已经不在当前用例里，不补进去回显就会静默丢掉原值
+    if (cur && vals.indexOf(cur) === -1) {
+        vals.push(cur);
+    }
+    for (var i = 0; i < vals.length; i++) {
+        $sel.append($('<option>', {value: vals[i], text: vals[i]}));
+    }
+    $sel.val(cur);
+}
+
 $(document).ready(function () {
 
+    // 打开页面就把创建/修改弹窗的两个下拉填好
+    fillCaseOptions('#create_models', CASE_MODULES, '');
+    fillCaseOptions('#create_tag', CASE_TAGS, '');
+    fillCaseOptions('#edit_models', CASE_MODULES, '');
+    fillCaseOptions('#edit_tag', CASE_TAGS, '');
     // ========== 创建任务 ==========
     $("#create_task_btn").click(function () {
         $("#createModal").css("display", "block");
@@ -289,6 +327,7 @@ $(document).ready(function () {
             name: $("#create_name").val(),
             task_model: $("#create_models").val(),
             task_tag: $("#create_tag").val(),
+            task_case_ids: $("#create_case_ids").val(),
             emails: $("#create_emails").val(),
             runtime: $("#create_runtime").val()
         };
@@ -314,6 +353,7 @@ $(document).ready(function () {
                 $("#create_name").val("");
                 $("#create_models").val("");
                 $("#create_tag").val("");
+                $("#create_case_ids").val("");
                 $("#create_emails").val("");
                 $("#create_runtime").val("");
                 currentPage = 1;
@@ -366,10 +406,13 @@ $(document).ready(function () {
         var row = $(this).closest('tr');
         $('#edit_task_id').val(taskId);
         $('#edit_name').val(row.children().eq(1).text());
-        $('#edit_models').val(row.children().eq(2).text());
-        $('#edit_tag').val(row.children().eq(3).text());
-        $('#edit_emails').val(row.children().eq(4).text());
-        $('#edit_runtime').val(row.children().eq(5).text());
+        fillCaseOptions('#edit_models', CASE_MODULES, row.children().eq(2).text());
+        fillCaseOptions('#edit_tag', CASE_TAGS, row.children().eq(3).text());
+        // 用例ID列空值显示为 - ，回填时要清掉，否则会把占位符当成ID存回去
+        var rowCaseIds = row.children().eq(4).text().trim();
+        $('#edit_case_ids').val(rowCaseIds === '-' ? '' : rowCaseIds);
+        $('#edit_emails').val(row.children().eq(5).text());
+        $('#edit_runtime').val(row.children().eq(6).text());
         $('#editModal').show();
     });
 
@@ -384,6 +427,7 @@ $(document).ready(function () {
             name: $('#edit_name').val(),
             task_model: $('#edit_models').val(),
             task_tag: $('#edit_tag').val(),
+            task_case_ids: $('#edit_case_ids').val(),
             emails: $('#edit_emails').val(),
             runtime: $('#edit_runtime').val()
         };
@@ -494,10 +538,12 @@ $(document).ready(function () {
         var taskName = $(this).data('task-name');
         var taskModel = $(this).data('task-model');
         var taskTag = $(this).data('task-tag');
+        var taskCaseIds = $(this).data('task-case-ids') || '';
 
         $("#test_task_name").text(taskName);
         $("#test_task_model").text(taskModel);
         $("#test_task_tag").text(taskTag);
+        $("#test_task_case_ids").text(taskCaseIds ? taskCaseIds : '-');
         $("#test_result").html('<p class="text-gray-500 text-center">点击"开始运行"按钮执行任务测试</p>');
         $("#test_loading").addClass("hidden");
         $("#start_test_btn").prop("disabled", false).removeClass("opacity-50");
@@ -511,6 +557,8 @@ $(document).ready(function () {
     $("#start_test_btn").click(function() {
         var taskModel = $("#test_task_model").text();
         var taskTag = $("#test_task_tag").text();
+        var taskCaseIds = $("#test_task_case_ids").text().trim();
+        if (taskCaseIds === '-') taskCaseIds = '';
 
         $("#test_loading").removeClass("hidden");
         $("#test_result").empty();
@@ -522,7 +570,8 @@ $(document).ready(function () {
             contentType: "application/json",
             data: JSON.stringify({
                 task_model: taskModel,
-                task_tag: taskTag
+                task_tag: taskTag,
+                task_case_ids: taskCaseIds
             }),
             xhrFields: { withCredentials: true },
             beforeSend: function(xhr) {
@@ -674,6 +723,7 @@ function performQuery() {
                 headerRow.append("<th class='px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider'>任务名称</th>");
                 headerRow.append("<th class='px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider'>模块</th>");
                 headerRow.append("<th class='px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider'>标签</th>");
+                headerRow.append("<th class='px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider'>用例ID</th>");
                 headerRow.append("<th class='px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider'>邮箱</th>");
                 headerRow.append("<th class='px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider'>运行时间</th>");
                 headerRow.append("<th class='px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider'>发布状态</th>");
@@ -686,6 +736,7 @@ function performQuery() {
                     row.append("<td class='px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900'>" + (item.name || '') + "</td>");
                     row.append("<td class='px-6 py-4 whitespace-nowrap text-sm text-gray-500'>" + (item.task_model || '') + "</td>");
                     row.append("<td class='px-6 py-4 whitespace-nowrap text-sm text-gray-500'>" + (item.task_tag || '') + "</td>");
+                    row.append("<td class='px-6 py-4 whitespace-nowrap text-sm text-gray-500'>" + ((item.task_case_ids && item.task_case_ids.length) ? item.task_case_ids.join(', ') : '-') + "</td>");
                     row.append("<td class='px-6 py-4 whitespace-nowrap text-sm text-gray-500'>" + (item.emails || '') + "</td>");
                     row.append("<td class='px-6 py-4 whitespace-nowrap text-sm text-gray-500'>" + (item.runtime || '') + "</td>");
 
@@ -721,7 +772,7 @@ function createEditButton(taskId) {
 }
 
 function createTestButton(item) {
-    return '<button class="test-btn bg-purple-500 hover:bg-purple-600 text-white py-1 px-3 rounded text-xs focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500" data-task-name="' + (item.name || '') + '" data-task-model="' + (item.task_model || '') + '" data-task-tag="' + (item.task_tag || '') + '">测试</button>';
+    return '<button class="test-btn bg-purple-500 hover:bg-purple-600 text-white py-1 px-3 rounded text-xs focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500" data-task-name="' + (item.name || '') + '" data-task-model="' + (item.task_model || '') + '" data-task-tag="' + (item.task_tag || '') + '" data-task-case-ids="' + ((item.task_case_ids && item.task_case_ids.length) ? item.task_case_ids.join(',') : '') + '">测试</button>';
 }
 
 function createDeleteButton(taskId) {
