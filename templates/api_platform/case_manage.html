@@ -465,7 +465,7 @@
 
         <div class="bg-white p-4 rounded-md shadow-md mb-4">
             <h2 class="text-lg font-bold mb-2">查询用例</h2>
-            <div class="grid grid-cols-3 gap-4">
+            <div class="grid grid-cols-4 gap-4">
                 <div>
                     <label for="query_case_name" class="block text-sm font-medium text-gray-700">用例名称</label>
                     <input type="text" id="query_case_name" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
@@ -473,6 +473,14 @@
                 <div>
                     <label for="query_case_hoster" class="block text-sm font-medium text-gray-700">用例作者</label>
                     <input type="text" id="query_case_hoster" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                </div>
+                <div>
+                    <label for="query_case_model" class="block text-sm font-medium text-gray-700">用例模块</label>
+                    <input type="text" id="query_case_model" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                </div>
+                <div>
+                    <label for="query_case_tag" class="block text-sm font-medium text-gray-700">用例标签</label>
+                    <input type="text" id="query_case_tag" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
                 </div>
             </div>
             <button id="query_case_btn" class="bg-blue-500 hover:bg-blue-600 text-white py-2 px-4 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-opacity-50 mt-4">查询</button>
@@ -497,6 +505,8 @@
                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">发布状态</th>
                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">API 数量</th>
                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">用例注释</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">模块</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">标签</th>
                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">操作</th>
                         </tr>
                     </thead>
@@ -1248,6 +1258,8 @@ $(document).ready(function () {
         var queryData = {
             name: $("#query_case_name").val(),
             hoster_name: $("#query_case_hoster").val(),
+            model: $("#query_case_model").val(),
+            tag: $("#query_case_tag").val(),
             page: caseCurrentPage,
             page_size: casePageSize
         };
@@ -1276,7 +1288,7 @@ $(document).ready(function () {
                 tbody.empty();
 
                 if (data.length === 0) {
-                    tbody.append('<tr><td colspan="7" class="px-6 py-4 text-center text-sm text-gray-500">没有找到匹配的用例</td></tr>');
+                    tbody.append('<tr><td colspan="9" class="px-6 py-4 text-center text-sm text-gray-500">没有找到匹配的用例</td></tr>');
                     $("#case_pagination_controls").addClass("hidden");
                 } else {
                     // 显示分页控件
@@ -1293,7 +1305,9 @@ $(document).ready(function () {
                         row.append("<td class='px-6 py-4 whitespace-nowrap text-sm'>" + publishBtn + "</td>");
                         var apiCount = (caseItem.api_ids && Array.isArray(caseItem.api_ids)) ? caseItem.api_ids.length : 0;
                         row.append("<td class='px-6 py-4 whitespace-nowrap text-sm'>" + apiCount + "</td>");
-                        row.append("<td class='px-6 py-4 whitespace-nowrap text-sm text-gray-500'>" + (caseItem.annotation || '') + "</td>");
+                        row.append("<td class='px-6 py-4 whitespace-nowrap text-sm text-gray-500'>" + escHtml(caseItem.annotation || '') + "</td>");
+                        row.append("<td class='px-6 py-4 whitespace-nowrap text-sm text-gray-500'>" + (caseItem.model ? '<span class="inline-block px-2 py-0.5 rounded text-xs bg-blue-50 text-blue-700">' + escHtml(caseItem.model) + '</span>' : '<span class="text-gray-300">-</span>') + "</td>");
+                        row.append("<td class='px-6 py-4 whitespace-nowrap text-sm text-gray-500'>" + (caseItem.tag ? '<span class="inline-block px-2 py-0.5 rounded text-xs bg-gray-100 text-gray-700">' + escHtml(caseItem.tag) + '</span>' : '<span class="text-gray-300">-</span>') + "</td>");
                         var actions = '<td class="px-6 py-4 whitespace-nowrap text-sm">';
                         actions += '<button class="test-case-btn bg-purple-500 hover:bg-purple-600 text-white py-1 px-2 rounded text-xs mr-2" data-case-id="' + (caseItem.id || '') + '" data-case-name="' + (caseItem.name || '') + '">测试</button>';
                         actions += '<button class="edit-case-btn bg-yellow-500 hover:bg-yellow-600 text-white py-1 px-2 rounded text-xs mr-2" data-case-id="' + (caseItem.id || '') + '" data-case-name="' + (caseItem.name || '') + '" data-case-hoster="' + (caseItem.hoster_name || '') + '" data-case-publish="' + (caseItem.publish ? '1' : '0') + '" data-case-annotation="' + (caseItem.annotation || '') + '" data-case-model="' + (caseItem.model || '') + '" data-case-tag="' + (caseItem.tag || '') + '" data-api-count="' + apiCount + '">编辑</button>';
@@ -1340,7 +1354,9 @@ $(document).ready(function () {
             contentType: "application/json",
             data: JSON.stringify({
                 name: $("#query_case_name").val(),
-                hoster_name: $("#query_case_hoster").val()
+                hoster_name: $("#query_case_hoster").val(),
+                model: $("#query_case_model").val(),
+                tag: $("#query_case_tag").val()
             }),
             xhrFields: {withCredentials: true},
             success: function (response) {

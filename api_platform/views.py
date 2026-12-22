@@ -68,7 +68,12 @@ def case_manage_view(request):
 @xframe_options_sameorigin
 def ci_di(request):
     """持续集成界面"""
-    return render(request, "api_platform/ci_di.html")
+    # 任务运行时是按「模块/标签 精确等于」筛选用例的（见 run_task），
+    # 所以可选项只能取用例表里已经存在的值：填错一个字符就一条用例都跑不到。
+    modules = sorted({m for m in Case.objects.values_list("model", flat=True).distinct() if m})
+    tags = sorted({t for t in Case.objects.values_list("tag", flat=True).distinct() if t})
+    return render(request, "api_platform/ci_di.html",
+                  context={"case_modules": modules, "case_tags": tags})
 
 
 @xframe_options_sameorigin
@@ -187,71 +192,85 @@ def import_api_cases(request):
                     # 名称被更新时一并采用该步骤的入参，让接口名与示例入参来自同一条通用步骤
                     if name_picked or not info[field]:
                         info[field] = val
-        created, skipped_steps = 0, 0
-        for case_data in cases:
-            name = (case_data.get("name") or "").strip()
-            if not name:
-                continue
-            case = Case.objects.create(
-                name=name[:60],
-                hoster_name=user_name,
-                publish=False,
-                api_ids=[],
-                annotation=(case_data.get("annotation") or "")[:60],
-                model=(case_data.get("model") or "")[:60],
-                tag=(case_data.get("tag") or "")[:60],
-            )
-            using_ids = []
-            for step in case_data.get("steps") or []:
-                try:
-                    api_id = int(step.get("api_id") or 0)
-                except (TypeError, ValueError):
-                    api_id = 0
-                api = Api.objects.filter(id=api_id).first()
-                if not api:
-                    # 没带接口编号：可能是 AI 建议的新接口。平台理念是「用例使用接口」，
-                    # 同一个方法+地址就是一个通用接口，怎么调用由用例里的入参决定，
-                    # 所以先按 地址+方式 查已有接口直接复用，确实没有才登记，避免重复。
-                    raw_path = (step.get("api_path") or "").strip().strip('/')
-                    if not raw_path:
-                        skipped_steps += 1
-                        continue
-                    method = (step.get("method") or "GET").strip().upper()
-                    # 与执行器的地址拼接规则对齐：域名以 / 结尾 + 路径不以 / 开头且以 / 结尾
-                    api_path = f"{raw_path}/"[:60]
-                    api = Api.objects.filter(api_path=api_path, method__iexact=method).first()
-                    if not api:
-                        info = suggested.get(method + "|" + raw_path, {})
-                        api = Api.objects.create(
-                            name=(info.get("name") or raw_path)[:60],
-                            hoster_name=user_name,
-                            base_url="http://127.0.0.1:8000/",
-                            api_path=api_path,
-                            method=method,
-                            headers=info.get("headers") or {},
-                            body=info.get("body") or {},
-                            params=info.get("params") or {},
-                            desc="AI生成用例时自动登记",
-                            publish=False,
-                        )
-                using = ApiUsing.objects.create(
-                    case_id=case,
-                    api_id=str(api.id),
+        created, skipped_steps, unpublished = 0, 0, set()
+        # 整批用例与接口、步骤明细在同一事务内写入：任何一步失败就整单回滚，
+        # 不会留下「导入失败但已经建了一半用例」的脏数据。
+        with transaction.atomic():
+            for case_data in cases:
+                name = (case_data.get("name") or "").strip()
+                if not name:
+                    continue
+                case = Case.objects.create(
+                    name=name[:60],
                     hoster_name=user_name,
-                    params=step.get("params") or {},
-                    headers=step.get("headers") or {},
-                    body=step.get("body") or {},
-                    method=step.get("method") or api.method or "GET",
-                    assert_result=(step.get("assert_result") or "")[:60],
-                    globla_values="",
+                    # AI 生成的用例直接置为已发布，用例可以立刻被使用，
+                    # 不需要用户再逐条点发布；手工新建的用例仍保持未发布。
+                    publish=True,
+                    api_ids=[],
+                    annotation=(case_data.get("annotation") or "")[:60],
+                    model=(case_data.get("model") or "")[:60],
+                    tag=(case_data.get("tag") or "")[:60],
                 )
-                using_ids.append(using.id)
-            case.api_ids = using_ids
-            case.save()
-            created += 1
+                using_ids = []
+                for step in case_data.get("steps") or []:
+                    try:
+                        api_id = int(step.get("api_id") or 0)
+                    except (TypeError, ValueError):
+                        api_id = 0
+                    api = Api.objects.filter(id=api_id).first()
+                    if not api:
+                        # 没带接口编号：可能是 AI 建议的新接口。平台理念是「用例使用接口」，
+                        # 同一个方法+地址就是一个通用接口，怎么调用由用例里的入参决定，
+                        # 所以先按 地址+方式 查已有接口直接复用，确实没有才登记，避免重复。
+                        raw_path = (step.get("api_path") or "").strip().strip('/')
+                        if not raw_path:
+                            skipped_steps += 1
+                            continue
+                        method = (step.get("method") or "GET").strip().upper()
+                        # 与执行器的地址拼接规则对齐：域名以 / 结尾 + 路径不以 / 开头且以 / 结尾
+                        api_path = f"{raw_path}/"[:60]
+                        api = Api.objects.filter(api_path=api_path, method__iexact=method).first()
+                        if not api:
+                            info = suggested.get(method + "|" + raw_path, {})
+                            api = Api.objects.create(
+                                name=(info.get("name") or raw_path)[:60],
+                                hoster_name=user_name,
+                                base_url="http://127.0.0.1:8000/",
+                                api_path=api_path,
+                                method=method,
+                                headers=info.get("headers") or {},
+                                body=info.get("body") or {},
+                                params=info.get("params") or {},
+                                desc="AI生成用例时自动登记",
+                                # AI 登记的接口直接已发布，用例才能立刻用起来；
+                                # 用例选接口时只列已发布接口，未发布会挑不到。
+                                publish=True,
+                            )
+                    using = ApiUsing.objects.create(
+                        case_id=case,
+                        api_id=str(api.id),
+                        hoster_name=user_name,
+                        params=step.get("params") or {},
+                        headers=step.get("headers") or {},
+                        body=step.get("body") or {},
+                        method=step.get("method") or api.method or "GET",
+                        assert_result=(step.get("assert_result") or "")[:60],
+                        globla_values="",
+                    )
+                    using_ids.append(using.id)
+                    if not api.publish:
+                        # 复用了用户手工建的未发布接口：用例虽然建好了，
+                        # 但用例选接口时只列已发布接口，需要提示用户去发布。
+                        unpublished.add(api.name or api.api_path)
+                case.api_ids = using_ids
+                case.save()
+                created += 1
         message = f'成功导入 {created} 个接口用例'
         if skipped_steps:
             message += f'，{skipped_steps} 个步骤因缺少接口地址被跳过'
+        if unpublished:
+            message += (f'，其中 {len(unpublished)} 个接口尚未发布，'
+                        f'发布后用例才能选用它们：{"、".join(sorted(unpublished)[:3])}')
         return JsonResponse({'status': 'success', 'message': message, 'created': created}, status=201)
     except json.JSONDecodeError:
         return JsonResponse({'message': 'Invalid JSON format'}, status=400)
@@ -262,7 +281,7 @@ def import_api_cases(request):
 
 
 def create_suggested_api(request):
-    """把 AI 建议的新接口登记到接口管理（默认未发布）"""
+    """把 AI 建议的新接口登记到接口管理（AI 来源直接已发布，配套用例可立刻使用）"""
     if request.method != "POST":
         return JsonResponse({'message': '仅支持 POST 请求'}, status=405)
 
@@ -293,7 +312,9 @@ def create_suggested_api(request):
         api_path = f"{api_path}/"[:60]
         exist = Api.objects.filter(api_path=api_path, method=method).first()
         if exist:
-            return JsonResponse({'status': 'success', 'message': f'接口「{exist.name}」已存在，无需重复生成',
+            tip = '' if exist.publish else '（该接口当前未发布，发布后用例才能选用）'
+            return JsonResponse({'status': 'success',
+                                 'message': f'接口「{exist.name}」已存在，无需重复生成{tip}',
                                  'api_id': exist.id, 'existed': True}, status=200)
         api = Api.objects.create(
             name=(data.get("api_name") or api_path)[:60],
@@ -305,7 +326,8 @@ def create_suggested_api(request):
             body=as_dict(data.get("body")),
             params=as_dict(data.get("params")),
             desc="AI 接口用例生成时建议的新接口",
-            publish=False,
+            # AI 生成的接口直接已发布，配套用例可以立刻使用
+            publish=True,
         )
         return JsonResponse({'status': 'success', 'message': f'接口「{api.name}」已生成',
                              'api_id': api.id}, status=201)
@@ -1371,6 +1393,31 @@ def run_case(case_id, en):
             summary += f"（其中 {len(manual)} 步的预期结果无法自动判定，已标出请人工核对）"
     return {"passed": not failed, "summary": summary, "steps": steps}
 
+def _normalize_case_ids(value):
+    """把前端传来的用例ID统一成去重后的正整数列表。
+
+    前端可能传数组，也可能传 "1,2 3" 这种手输串；非数字直接忽略，
+    免得一个错值让整批用例都跑不起来。
+    """
+    if value is None:
+        return []
+    if isinstance(value, (list, tuple)):
+        tokens = list(value)
+    else:
+        tokens = re.split(r"[,\s;、，]+", str(value))
+    result = []
+    for token in tokens:
+        token = str(token).strip()
+        if not token:
+            continue
+        try:
+            cid = int(token)
+        except (TypeError, ValueError):
+            continue
+        if cid > 0 and cid not in result:
+            result.append(cid)
+    return result
+
 def create_task(request):
     """创建持续集成任务"""
     try:
@@ -1383,6 +1430,7 @@ def create_task(request):
             name=name,
             task_model=data.get("task_model"),
             task_tag=data.get("task_tag"),
+            task_case_ids=_normalize_case_ids(data.get("task_case_ids")),
             emails=data.get("emails"),
             runtime=data.get("runtime"),
             publish=False  # 创建之后默认不发布
@@ -1414,6 +1462,9 @@ def update_task(request):
         task.name = data.get("name")
         task.task_tag = data.get("task_tag")
         task.task_model = data.get("task_model")
+        # 只有请求里带了这个键才更新，否则保持原值，避免编辑时把已设的用例ID清空
+        if "task_case_ids" in data:
+            task.task_case_ids = _normalize_case_ids(data.get("task_case_ids"))
         task.emails = data.get("emails")
         task.runtime = data.get("runtime")
         task.save()
@@ -1501,14 +1552,29 @@ def run_task(request):
         data = json.loads(request.body)
         test_model = data.get("task_model")
         test_tag = data.get("task_tag")
-        run_case_list = Case.objects.filter(publish=True)
+        # 用例ID、模块、标签三者各自筛一批，再合并成一个任务（用户确认的并集口径）。
+        # 注意：这会让同时填了模块和标签的任务比原来的「且」口径跑得更多。
+        picked = []
+        seen = set()
+
+        def _add(qs):
+            for obj in qs:
+                if obj.id not in seen:
+                    seen.add(obj.id)
+                    picked.append(obj)
+
+        # 先放用户点名指定的用例，再放模块/标签命中的，便于按直觉理解顺序
+        _add(Case.objects.filter(id__in=_normalize_case_ids(data.get("task_case_ids"))))
+        # 指定的ID不做 publish 过滤：用户点名要跑，未发布的也照跑
         if test_model:
-            run_case_list = run_case_list.filter(model=test_model)
+            _add(Case.objects.filter(publish=True, model=test_model))
         if test_tag:
-            run_case_list = run_case_list.filter(tag=test_tag)
-        run_case_list = list(run_case_list)
+            _add(Case.objects.filter(publish=True, tag=test_tag))
+        if not test_model and not test_tag and not data.get("task_case_ids"):
+            # 三者都没填就是不限，保持原来「跑全部已发布用例」的语义
+            _add(Case.objects.filter(publish=True))
         run_result_list = []
-        for case in run_case_list:
+        for case in picked:
             run_result = run_case(case.id, "http://127.0.0.1:8000/")
             run_result_list.append(run_result)
         return JsonResponse({'message': '用例运行成功', 'data': run_result_list}, status=200)

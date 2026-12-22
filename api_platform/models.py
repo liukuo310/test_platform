@@ -84,6 +84,8 @@ class Task(models.Model):
     name = models.CharField(max_length=60, verbose_name="持续集成名称")
     task_model = models.CharField(max_length=60, verbose_name="持续集成模块")
     task_tag = models.CharField(max_length=60, verbose_name="持续集成标签")
+    # 用 JSONField 存而不是 CharField(60)：ID 数量一多，逗号拼接的字符串会超出 60 字符写不进去
+    task_case_ids = models.JSONField(verbose_name="持续集成指定用例ID", default=list, blank=True)
     emails = models.CharField(max_length=60, verbose_name="收到结果人的邮箱", null=True)
     runtime = models.CharField(max_length=60, verbose_name="持续集成运行时间")
     publish = models.BooleanField(verbose_name="持续集成是否发布")
@@ -92,6 +94,7 @@ class Task(models.Model):
             "name": self.name,
             "task_model": self.task_model,
             "task_tag": self.task_tag,
+            "task_case_ids": self.task_case_ids,
             "emails": self.emails,
             "runtime": self.runtime,
             "publish": self.publish
