@@ -1,4 +1,7 @@
 import json
+import math
+import random
+import re
 import time
 import logging
 from datetime import datetime
@@ -10,6 +13,23 @@ from django.views.decorators.http import require_POST, require_GET
 from performance.get_service_info import ServicePerformanceCollector
 
 logger = logging.getLogger(__name__)
+
+# 采集模式：本机、远程SSH、模拟数据（不连真实机器，返回模拟指标，用于演示与联调）
+MODE_LOCAL = 'local'
+MODE_REMOTE = 'remote'
+MODE_TEST = 'test'
+
+MODE_LABELS = {
+    MODE_LOCAL: '本地',
+    MODE_REMOTE: '远程',
+    MODE_TEST: '模拟数据',
+}
+
+# 本机IP集合，命中则走本机psutil采集
+LOCAL_IPS = ['127.0.0.1', 'localhost', '0.0.0.0', '::1', 'local']
+
+# 被监控地址格式：IPv4、localhost、域名
+TARGET_PATTERN = r'^(\d{1,3}\.){3}\d{1,3}$|^localhost$|^[a-zA-Z0-9][a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
 
 
 def service_performance_main(request):
@@ -45,22 +65,33 @@ def init_performance_conf(request):
     try:
         data = json.loads(request.body)
 
-        # 验证并保存服务IP和认证信息
+        # 采集模式与被监控地址：优先使用前端显式选择的模式
         service_ip = data.get("service_ip")
         password = data.get("password")
-        print(service_ip, password)
+        collect_mode = data.get("collect_mode")
 
-        if not service_ip or not isinstance(service_ip, str):
-            return JsonResponse({
-                'status': 'failed',
-                'message': '需要填写有效的IP地址'
-            }, status=400)
+        if collect_mode not in (MODE_LOCAL, MODE_REMOTE, MODE_TEST):
+            # 兼容旧调用：没有显式模式时，按地址推断本机还是远程
+            if not isinstance(service_ip, str) or not service_ip.strip():
+                return JsonResponse({
+                    'status': 'failed',
+                    'message': '需要填写有效的IP地址'
+                }, status=400)
+            if service_ip.strip().lower() == MODE_TEST:
+                # 旧版在地址框直接填 test 的写法，同样按模拟数据处理
+                collect_mode = MODE_TEST
+            else:
+                collect_mode = MODE_LOCAL if _is_local_ip(service_ip) else MODE_REMOTE
 
-        # 判断是本地还是远程
-        is_local = _is_local_ip(service_ip)
+        if collect_mode == MODE_TEST:
+            # 模拟数据模式：不连接真实机器，也不需要SSH信息
+            ip_addr = MODE_TEST
+            username = MODE_TEST
+            password = ''
+            logger.info("模拟数据模式：跳过SSH连接测试")
 
-        if is_local:
-            # 本地采集模式
+        elif collect_mode == MODE_LOCAL:
+            # 本机采集模式
             ip_addr = '127.0.0.1'
             username = 'local'
 
@@ -73,19 +104,17 @@ def init_performance_conf(request):
                     'status': 'failed',
                     'message': f'本地性能采集模块初始化失败: {str(e)}'
                 }, status=500)
+
         else:
             # 远程SSH模式
-            import re
             if '@' in service_ip:
                 username, ip_addr = service_ip.split('@', 1)
             else:
                 username = 'root'
                 ip_addr = service_ip
 
-            # IP或域名格式校验
-            # 支持：IPv4、localhost、域名、test（测试模式）
-            ip_pattern = r'^(\d{1,3}\.){3}\d{1,3}$|^localhost$|^test$|^[a-zA-Z0-9][a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
-            if not re.match(ip_pattern, ip_addr):
+            # 地址格式校验：支持IPv4、localhost、域名
+            if not isinstance(ip_addr, str) or not re.match(TARGET_PATTERN, ip_addr):
                 return JsonResponse({
                     'status': 'failed',
                     'message': 'IP地址或域名格式不正确'
@@ -97,53 +126,46 @@ def init_performance_conf(request):
                     'message': '远程连接需要提供密码'
                 }, status=400)
 
-            # 如果是测试模式，跳过SSH连接测试
-            if ip_addr.lower() == 'test':
-                logger.info(f"测试模式：跳过SSH连接测试 - IP: {ip_addr}")
-                os_type = 'test'
-            else:
-                # 测试SSH连接
-                try:
-                    with ServicePerformanceCollector(ip_addr, username, password, mode='remote') as collector:
-                        test_data = collector.collect_cpu()  # 尝试链接一下
-                        os_type = collector.remote_os_type
+            # 先试连一次，确认可采集并识别远程系统类型
+            try:
+                with ServicePerformanceCollector(ip_addr, username, password, mode='remote') as collector:
+                    test_data = collector.collect_cpu()  # 尝试链接一下
+                    os_type = collector.remote_os_type
 
-                        # 记录服务器信息
-                        logger.info(f"远程服务器类型: {os_type}, IP: {ip_addr}")
+                    # 记录服务器信息
+                    logger.info(f"远程服务器类型: {os_type}, IP: {ip_addr}")
 
-                        # 如果是未知系统，给出警告
-                        if os_type == 'unknown':
-                            logger.warning(f"无法识别远程服务器操作系统类型: {ip_addr}")
-                except Exception as e:
-                    error_msg = str(e)
-                    print("错误信息")
-                    print(error_msg)
-                    # 针对常见错误提供更友好的提示
-                    if 'Authentication failed' in error_msg or 'auth' in error_msg.lower():
-                        return JsonResponse({
-                            'status': 'failed',
-                            'message': 'SSH认证失败，请检查用户名和密码'
-                        }, status=401)
-                    elif 'Connection refused' in error_msg or 'connect' in error_msg.lower():
-                        return JsonResponse({
-                            'status': 'failed',
-                            'message': 'SSH连接被拒绝，请检查服务器IP和端口是否正确'
-                        }, status=500)
-                    elif 'timeout' in error_msg.lower():
-                        return JsonResponse({
-                            'status': 'failed',
-                            'message': 'SSH连接超时，请检查网络是否通畅'
-                        }, status=500)
-                    else:
-                        return JsonResponse({
-                            'status': 'failed',
-                            'message': f'SSH连接失败: {error_msg}'
-                        }, status=500)
+                    # 如果是未知系统，给出警告
+                    if os_type == 'unknown':
+                        logger.warning(f"无法识别远程服务器操作系统类型: {ip_addr}")
+            except Exception as e:
+                error_msg = str(e)
+                # 针对常见错误提供更友好的提示
+                if 'Authentication failed' in error_msg or 'auth' in error_msg.lower():
+                    return JsonResponse({
+                        'status': 'failed',
+                        'message': 'SSH认证失败，请检查用户名和密码'
+                    }, status=401)
+                elif 'Connection refused' in error_msg or 'connect' in error_msg.lower():
+                    return JsonResponse({
+                        'status': 'failed',
+                        'message': 'SSH连接被拒绝，请检查服务器IP和端口是否正确'
+                    }, status=500)
+                elif 'timeout' in error_msg.lower():
+                    return JsonResponse({
+                        'status': 'failed',
+                        'message': 'SSH连接超时，请检查网络是否通畅'
+                    }, status=500)
+                else:
+                    return JsonResponse({
+                        'status': 'failed',
+                        'message': f'SSH连接失败: {error_msg}'
+                    }, status=500)
         # 保存配置到session
         request.session["service_ip"] = ip_addr
         request.session["service_username"] = username
         request.session["service_password"] = password if password else ''
-        request.session["is_local"] = is_local
+        request.session["collect_mode"] = collect_mode
 
         # 验证并保存数据类型列表
         data_type_list = data.get("data_type_list", [])
@@ -208,7 +230,12 @@ def init_performance_conf(request):
         request.session["start_time"] = time.time()
         request.session["frame_count"] = 0
 
-        mode_text = "本地" if is_local else f"远程({username}@{ip_addr})"
+        if collect_mode == MODE_TEST:
+            mode_text = "模拟数据"
+        elif collect_mode == MODE_LOCAL:
+            mode_text = "本地"
+        else:
+            mode_text = f"远程({username}@{ip_addr})"
         stress_info = f", 施压服务器: {stress_server_ip}" if stress_server_ip else ""
         logger.info(f"性能抓取配置初始化成功 - 模式: {mode_text}{stress_info}, 类型: {data_type_list}")
 
@@ -217,8 +244,8 @@ def init_performance_conf(request):
             'message': f'配置初始化成功（{mode_text}模式）',
             'session_id': request.session.session_key,
             'config': {
-                'service_ip': service_ip,
-                'mode': 'local' if is_local else 'remote',
+                'service_ip': ip_addr,
+                'mode': collect_mode,
                 'data_types': data_type_list,
                 'has_stress_server': bool(stress_server_ip)
             }
@@ -255,7 +282,7 @@ def get_performance_data(request):
         service_ip = request.session.get("service_ip")
         username = request.session.get("service_username")
         password = request.session.get("service_password")
-        is_local = request.session.get("is_local", False)
+        collect_mode = request.session.get("collect_mode", MODE_LOCAL)
 
         if not service_ip:
             return JsonResponse({
@@ -274,56 +301,20 @@ def get_performance_data(request):
         frame_count = request.session.get("frame_count", 0) + 1
         request.session["frame_count"] = frame_count
 
-        # 检查是否为测试模式
-        if "test" in service_ip.lower():
-            import random
-            # 生成测试数据
-            performance_data = {}
-
-            if 'cpu' in data_type_list:
-                performance_data['cpu'] = {
-                    'usage_percent': random.uniform(20, 80),
-                    'cpu_count': 8
-                }
-
-            if 'memory' in data_type_list:
-                total_mb = 8192
-                used_mb = random.uniform(2000, 6000)
-                performance_data['memory'] = {
-                    'usage_percent': (used_mb / total_mb) * 100,
-                    'used_mb': used_mb,
-                    'total_mb': total_mb
-                }
-
-            if 'disk' in data_type_list:
-                total_gb = 500
-                used_gb = random.uniform(100, 300)
-                performance_data['disk'] = {
-                    'usage_percent': (used_gb / total_gb) * 100,
-                    'used_gb': used_gb,
-                    'total_gb': total_gb,
-                    'read_mb_per_sec': random.uniform(10, 60),
-                    'write_mb_per_sec': random.uniform(5, 35)
-                }
-
-            if 'network' in data_type_list:
-                performance_data['network'] = {
-                    'bytes_sent_mb': random.uniform(50, 150),
-                    'bytes_recv_mb': random.uniform(100, 300)
-                }
-
+        # 模拟数据模式：返回模拟指标，不触碰真实机器
+        if collect_mode == MODE_TEST:
             return JsonResponse({
                 'status': 'success',
                 'timestamp': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
                 'frame_index': frame_count,
                 'service_ip': service_ip,
-                'mode': 'test',
-                'data': performance_data
+                'mode': MODE_TEST,
+                'data': _build_mock_performance_data(data_type_list)
             })
 
-        # 根据模式选择采集方式
+        # 本机与远程模式：真实采集
         try:
-            if is_local:
+            if collect_mode == MODE_LOCAL:
                 with ServicePerformanceCollector(mode='local') as collector:
                     performance_data = collector.collect_all(data_type_list)
             else:
@@ -345,20 +336,19 @@ def get_performance_data(request):
         errors = performance_data.pop('_errors', {})
 
         # 构建响应
-        mode_text = "本地" if is_local else f"{username}@"
         response_data = {
             'status': 'success',
             'timestamp': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
             'frame_index': frame_count,
             'service_ip': service_ip,
-            'mode': 'local' if is_local else 'remote',
+            'mode': collect_mode,
             'data': performance_data
         }
 
         if errors:
             response_data['warnings'] = [f"{k}: {v}" for k, v in errors.items()]
 
-        logger.debug(f"第{frame_count}帧数据采集完成 - {mode_text}{service_ip}")
+        logger.debug(f"第{frame_count}帧数据采集完成 - {collect_mode} {service_ip}")
 
         return JsonResponse(response_data)
 
@@ -379,7 +369,7 @@ def stop_performance_collect(request):
         start_time = request.session.get("start_time")
         frame_count = request.session.get("frame_count", 0)
         service_ip = request.session.get("service_ip")
-        is_local = request.session.get("is_local", False)
+        collect_mode = request.session.get("collect_mode")
         stress_server_ip = request.session.get("stress_server_ip")
 
         # 清理session数据（包括敏感信息）
@@ -389,14 +379,14 @@ def stop_performance_collect(request):
         request.session.pop("data_type_list", None)
         request.session.pop("start_time", None)
         request.session.pop("frame_count", None)
-        request.session.pop("is_local", None)
+        request.session.pop("collect_mode", None)
         # 清理施压服务器配置
         request.session.pop("stress_server_ip", None)
         request.session.pop("stress_server_password", None)
         request.session.pop("api_configs", None)
 
         duration = round(time.time() - start_time, 2) if start_time else 0
-        mode_text = "本地" if is_local else "远程"
+        mode_text = MODE_LABELS.get(collect_mode, '未知')
         stress_info = f", 施压服务器: {stress_server_ip}" if stress_server_ip else ""
 
         logger.info(f"性能采集结束 - {mode_text}{service_ip}{stress_info} - 总帧数: {frame_count}, 持续时间: {duration}秒")
@@ -461,104 +451,17 @@ def monitor_stress_server(request):
         stress_user = data.get('stress_server_user')
         stress_password = data.get('stress_server_password')
         api_list = data.get('api_list', [])
+        collect_mode = data.get('collect_mode')
+
+        # 模拟数据模式：不连接施压机器（兼容旧版在施压IP里填写 test 的用法）
+        is_mock = collect_mode == MODE_TEST or (
+            isinstance(stress_ip, str) and stress_ip.strip().lower() == MODE_TEST
+        )
 
         # 获取施压服务器的实际数据
         try:
-            if "test" in stress_ip:  # 测试数据，动态生成
-                import time as _time
-                import math
-                import random
-
-                current_time = _time.strftime('%H:%M:%S', _time.localtime())
-
-                # 根据前端传递的接口数量生成数据
-                num_apis = len(api_list) if api_list else 1
-
-                # 生成动态的基础并发数（正弦波 + 随机波动）
-                base_concurrency = 200 + 100 * math.sin(2 * math.pi * random.random() * 60)
-                noise = random.randint(-30, 30)
-                total_concurrency = max(50, int(base_concurrency + noise))
-
-                # 根据接口数量分配并发数
-                api_concurrencies = []
-
-                if num_apis > 0:
-                    remaining = total_concurrency
-                    for i in range(num_apis):
-                        if i == num_apis - 1:
-                            api_concurrencies.append(remaining)
-                        else:
-                            ratio = random.uniform(0.3, 0.5)
-                            allocated = int(remaining * ratio)
-                            api_concurrencies.append(allocated)
-                            remaining -= allocated
-
-                # 生成请求数
-                requests_per_api = []
-                for i in range(num_apis):
-                    new_requests = random.randint(1000, 50000)
-                    requests_per_api.append(new_requests)
-
-                total_requests = sum(requests_per_api)
-
-                # 生成响应时间（带波动）
-                response_times = []
-                for i in range(num_apis):
-                    rt = 45.0 + random.uniform(-15, 15) + (random.random() * 10)
-                    response_times.append(max(10.0, rt))
-
-                avg_response_time = sum(response_times) / len(response_times) if response_times else 50.0
-
-                # 生成失败请求数（偶尔出现）
-                failed_per_api = []
-                for i in range(num_apis):
-                    fail_rate = random.random()
-                    if fail_rate < 0.1:  # 10%概率有失败
-                        failed = random.randint(0, int(requests_per_api[i] * 0.02))
-                    else:
-                        failed = 0
-                    failed_per_api.append(failed)
-
-                total_failed = sum(failed_per_api)
-
-                # 构建API统计数据
-                api_stats = []
-                api_concurrency_history = []
-
-                for i in range(num_apis):
-                    # 从前端配置中获取接口名称和路径
-                    api_name = api_list[i]['name'] if i < len(api_list) else f'接口{i+1}'
-                    api_path = api_list[i]['path'] if i < len(api_list) else f'/api/{i+1}'
-
-                    api_stats.append({
-                        'name': api_name,
-                        'path': api_path,
-                        'concurrency': api_concurrencies[i],
-                        'total_requests': requests_per_api[i],
-                        'avg_response_time': round(response_times[i], 1),
-                        'failed_requests': failed_per_api[i]
-                    })
-
-                    # 为图表生成单个数据点
-                    api_concurrency_history.append({
-                        'name': api_name,
-                        'data': [api_concurrencies[i]]
-                    })
-
-                stress_data = {
-                    'summary': {
-                        'total_concurrency': total_concurrency,
-                        'total_requests': total_requests,
-                        'avg_response_time': round(avg_response_time, 1),
-                        'failed_requests': total_failed
-                    },
-                    'api_stats': api_stats,
-                    'concurrency_history': {
-                        'timestamps': [current_time],
-                        'total_concurrency': [total_concurrency],
-                        'api_concurrency': api_concurrency_history
-                    }
-                }
+            if is_mock:
+                stress_data = _build_mock_stress_data(api_list)
             else:
                 if not all([stress_ip, stress_user, stress_password]):
                     return JsonResponse({
@@ -687,5 +590,139 @@ def _fetch_stress_server_metrics(ip, username, password, api_list):
 
 def _is_local_ip(ip):
     """判断是否为本地IP"""
-    local_ips = ['127.0.0.1', 'localhost', '0.0.0.0', '::1', 'local']
-    return ip.lower() in local_ips
+    return isinstance(ip, str) and ip.lower() in LOCAL_IPS
+
+
+def _build_mock_performance_data(data_type_list):
+    """
+    生成模拟的服务端性能指标（模拟数据模式专用）
+
+    参数:
+        data_type_list: 需要的指标列表，取值 cpu/memory/disk/network
+    返回:
+        与真实采集同结构的性能数据字典
+    """
+    performance_data = {}
+
+    if 'cpu' in data_type_list:
+        performance_data['cpu'] = {
+            'usage_percent': random.uniform(20, 80),
+            'cpu_count': 8
+        }
+
+    if 'memory' in data_type_list:
+        total_mb = 8192
+        used_mb = random.uniform(2000, 6000)
+        performance_data['memory'] = {
+            'usage_percent': (used_mb / total_mb) * 100,
+            'used_mb': used_mb,
+            'total_mb': total_mb
+        }
+
+    if 'disk' in data_type_list:
+        total_gb = 500
+        used_gb = random.uniform(100, 300)
+        performance_data['disk'] = {
+            'usage_percent': (used_gb / total_gb) * 100,
+            'used_gb': used_gb,
+            'total_gb': total_gb,
+            'read_mb_per_sec': random.uniform(10, 60),
+            'write_mb_per_sec': random.uniform(5, 35)
+        }
+
+    if 'network' in data_type_list:
+        performance_data['network'] = {
+            'bytes_sent_mb': random.uniform(50, 150),
+            'bytes_recv_mb': random.uniform(100, 300)
+        }
+
+    return performance_data
+
+
+def _build_mock_stress_data(api_list):
+    """
+    生成模拟的施压服务器压测统计（模拟数据模式专用）
+
+    并发数走正弦波加随机波动，按接口数量分摊；响应时间与失败数按接口独立生成。
+
+    参数:
+        api_list: [{'name': str, 'path': str}]，为空时按1个接口生成
+    返回:
+        与真实拉取同结构的压测统计字典
+    """
+    current_time = time.strftime('%H:%M:%S', time.localtime())
+
+    # 根据前端传递的接口数量生成数据
+    num_apis = len(api_list) if api_list else 1
+
+    # 生成动态的基础并发数（正弦波 + 随机波动）
+    base_concurrency = 200 + 100 * math.sin(2 * math.pi * random.random() * 60)
+    noise = random.randint(-30, 30)
+    total_concurrency = max(50, int(base_concurrency + noise))
+
+    # 根据接口数量分配并发数
+    api_concurrencies = []
+    if num_apis > 0:
+        remaining = total_concurrency
+        for i in range(num_apis):
+            if i == num_apis - 1:
+                api_concurrencies.append(remaining)
+            else:
+                ratio = random.uniform(0.3, 0.5)
+                allocated = int(remaining * ratio)
+                api_concurrencies.append(allocated)
+                remaining -= allocated
+
+    # 生成请求数
+    requests_per_api = [random.randint(1000, 50000) for _ in range(num_apis)]
+    total_requests = sum(requests_per_api)
+
+    # 生成响应时间（带波动）
+    response_times = [max(10.0, 45.0 + random.uniform(-15, 15) + (random.random() * 10))
+                      for _ in range(num_apis)]
+    avg_response_time = sum(response_times) / len(response_times) if response_times else 50.0
+
+    # 生成失败请求数（偶尔出现）
+    failed_per_api = []
+    for i in range(num_apis):
+        if random.random() < 0.1:  # 10%概率有失败
+            failed_per_api.append(random.randint(0, int(requests_per_api[i] * 0.02)))
+        else:
+            failed_per_api.append(0)
+    total_failed = sum(failed_per_api)
+
+    # 构建API统计与图表数据点
+    api_stats = []
+    api_concurrency_history = []
+    for i in range(num_apis):
+        # 从前端配置中获取接口名称和路径
+        api_name = api_list[i]['name'] if i < len(api_list) else f'接口{i + 1}'
+        api_path = api_list[i]['path'] if i < len(api_list) else f'/api/{i + 1}'
+
+        api_stats.append({
+            'name': api_name,
+            'path': api_path,
+            'concurrency': api_concurrencies[i],
+            'total_requests': requests_per_api[i],
+            'avg_response_time': round(response_times[i], 1),
+            'failed_requests': failed_per_api[i]
+        })
+        api_concurrency_history.append({
+            'name': api_name,
+            'data': [api_concurrencies[i]]
+        })
+
+    return {
+        'summary': {
+            'total_concurrency': total_concurrency,
+            'total_requests': total_requests,
+            'avg_response_time': round(avg_response_time, 1),
+            'failed_requests': total_failed
+        },
+        'api_stats': api_stats,
+        'concurrency_history': {
+            'timestamps': [current_time],
+            'total_concurrency': [total_concurrency],
+            'api_concurrency': api_concurrency_history
+        }
+    }
