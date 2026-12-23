@@ -89,8 +89,100 @@
                 transform: translateY(100%);
             }
             to {
-                transform: translateY(0);
+                transform: translateY(100%);
             }
+        }
+
+        /* 运行时间：滚轮选择器。页面用 Tailwind Play JS，运行时新增 class
+           不会生成样式，所以全部写成固定 CSS。
+           一个条目 32px，可视区放 7 条（含首尾各 3 条留白），
+           这样 scrollTop = 值 * 32 时该值正好居中，计算最简单也最稳。 */
+        .tp-wheel-wrap {
+            position: relative;
+        }
+
+        .tp-wheel {
+            height: 14.125rem; /* 226px = 7 * 32px + 上下 1px 边框 */
+            overflow-y: auto;
+            border: 1px solid #d1d5db;
+            border-radius: 0.375rem;
+            background-color: #ffffff;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .tp-wheel::-webkit-scrollbar {
+            width: 0;
+            height: 0;
+        }
+
+        .tp-wheels {
+            display: flex;
+            align-items: flex-start;
+            gap: 0.75rem;
+        }
+
+        .tp-col {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .tp-col-label {
+            font-size: 0.75rem;
+            color: #6b7280;
+            margin-bottom: 0.25rem;
+        }
+
+        .tp-item {
+            height: 2rem;
+            line-height: 2rem;
+            text-align: center;
+            font-size: 0.875rem;
+            color: #9ca3af;
+            cursor: pointer;
+        }
+
+        .tp-item:hover {
+            color: #2563eb;
+        }
+
+        .tp-item-on {
+            color: #1d4ed8;
+            font-weight: 600;
+            background-color: #eff6ff;
+        }
+
+        .tp-mid {
+            position: absolute;
+            left: 0.375rem;
+            right: 0.375rem;
+            top: 50%;
+            height: 2rem;
+            margin-top: -1rem;
+            border-top: 1px solid #bfdbfe;
+            border-bottom: 1px solid #bfdbfe;
+            pointer-events: none;
+        }
+
+        .tp-sep {
+            font-size: 1.25rem;
+            color: #6b7280;
+            padding-top: 7.7rem; /* 约等于标签行高 + 滚轮半高，让冒号落在中间指示条上 */
+        }
+
+        .tp-cur {
+            margin-top: 0.5rem;
+            font-size: 0.75rem;
+            color: #6b7280;
+        }
+
+        .tp-legacy {
+            margin-top: 0.5rem;
+            border: 1px solid #fde68a;
+            background-color: #fffbeb;
+            color: #b45309;
+            border-radius: 0.25rem;
+            padding: 0.25rem 0.5rem;
+            font-size: 0.75rem;
         }
     </style>
 </head>
@@ -126,8 +218,31 @@
                     <p class="mt-1 text-xs text-gray-500">这里填的用例会和上面模块、标签命中的用例合并成一个任务一起跑（取并集，不按发布状态过滤）。</p>
                 </div>
                 <div class="mb-3 col-span-2">
-                    <label for="create_runtime" class="block text-sm font-medium text-gray-700">运行时间</label>
-                    <input type="text" id="create_runtime" placeholder="例如: 0 2 * * * (cron表达式)" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                    <label for="create_runtime_display" class="block text-sm font-medium text-gray-700">运行时间</label>
+                    <input type="text" id="create_runtime_display" readonly placeholder="点击选择当天运行时间点" title="点击选择时间点" class="tp-trigger mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm sm:text-sm cursor-pointer bg-white">
+                    <input type="hidden" id="create_runtime">
+                    <div class="tp-panel hidden mt-2 w-full rounded-md border border-gray-200 bg-gray-50 p-3">
+                        <div class="tp-wheels">
+                            <div class="tp-col">
+                                <div class="tp-col-label">小时</div>
+                                <div class="tp-wheel-wrap">
+                                    <div class="tp-wheel tp-hours"></div>
+                                    <div class="tp-mid"></div>
+                                </div>
+                            </div>
+                            <div class="tp-sep">:</div>
+                            <div class="tp-col">
+                                <div class="tp-col-label">分钟</div>
+                                <div class="tp-wheel-wrap">
+                                    <div class="tp-wheel tp-mins"></div>
+                                    <div class="tp-mid"></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="tp-cur hidden"></div>
+                        <div class="tp-legacy hidden"></div>
+                    
+                    </div>
                 </div>
             </div>
             <button id="confirm_create" class="bg-blue-500 hover:bg-blue-600 text-white py-2 px-6 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-opacity-50 mt-2">确定创建</button>
@@ -162,8 +277,31 @@
                 <p class="mt-1 text-xs text-gray-500">与模块、标签命中的用例合并成一个任务一起跑（取并集）。</p>
             </div>
             <div class="mb-4">
-                <label for="edit_runtime" class="block text-sm font-medium text-gray-700">运行时间</label>
-                <input type="text" id="edit_runtime" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                <label for="edit_runtime_display" class="block text-sm font-medium text-gray-700">运行时间</label>
+                <input type="text" id="edit_runtime_display" readonly placeholder="点击选择当天运行时间点" title="点击选择时间点" class="tp-trigger mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm sm:text-sm cursor-pointer bg-white">
+                <input type="hidden" id="edit_runtime">
+                <div class="tp-panel hidden mt-2 w-full rounded-md border border-gray-200 bg-gray-50 p-3">
+                        <div class="tp-wheels">
+                            <div class="tp-col">
+                                <div class="tp-col-label">小时</div>
+                                <div class="tp-wheel-wrap">
+                                    <div class="tp-wheel tp-hours"></div>
+                                    <div class="tp-mid"></div>
+                                </div>
+                            </div>
+                            <div class="tp-sep">:</div>
+                            <div class="tp-col">
+                                <div class="tp-col-label">分钟</div>
+                                <div class="tp-wheel-wrap">
+                                    <div class="tp-wheel tp-mins"></div>
+                                    <div class="tp-mid"></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="tp-cur hidden"></div>
+                        <div class="tp-legacy hidden"></div>
+                    
+                </div>
             </div>
             <button id="confirm_edit" class="bg-blue-500 hover:bg-blue-600 text-white py-2 px-4 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-opacity-50">确定修改</button>
         </div>
@@ -306,13 +444,213 @@ function fillCaseOptions(sel, list, cur) {
     $sel.val(cur);
 }
 
-$(document).ready(function () {
+// ===== 空值占位 =====
+// 模块/标签是筛选条件，空值=不筛，显示「跑全部用例」；其余空字段显示「无」。
+// 回填和提交时必须用 tpReal 把占位符还原成空串，否则占位文字会被当成真实的
+// 模块名/标签写回后端，或当成筛选条件去筛用例（那样一条也匹配不到）。
+var TP_NONE = '无';
+var TP_ALL = '跑全部用例';
 
+function tpNone(v) {
+    return tpReal(v) === '' ? TP_NONE : String(v).trim();
+}
+
+function tpAll(v) {
+    return tpReal(v) === '' ? TP_ALL : String(v).trim();
+}
+
+function tpReal(v) {
+    var text = (v === null || v === undefined) ? '' : String(v).trim();
+    // '-' 是更早版本用例ID列的占位符，一起认掉，避免历史行回填带出脏值
+    if (text === TP_NONE || text === TP_ALL || text === '-') { return ''; }
+    return text;
+}
+
+// ===== 运行时间：当天时间点滚轮选择 =====
+// 提交读隐藏域 create_runtime / edit_runtime，值形如 02:00。
+// 小时 00-23、分钟 00-59 都是完整刻度，滚一下或点一下都能选中。
+var TP = {};
+var TP_ITEM_H = 32; // 必须与 .tp-item 高度一致
+
+function tpPad(n) { return (n < 10 ? '0' : '') + n; }
+
+function tpCheck(h, mi) {
+    if (!(h >= 0 && h <= 23 && mi >= 0 && mi <= 59)) { return null; }
+    return {hour: h, minute: mi};
+}
+
+// 认 HH:MM。历史数据里存过 cron 串，只有「分 时 * * *」这种每天都同一时刻的
+// 才能等价换成时间点；像 0 2 * * 1-5（只在工作日）语义不同，不能当成每天 02:00。
+// 认不出来的统一返回 null，由界面提示用户重选，不猜值。
+function tpResolve(raw) {
+    var text = (raw === null || raw === undefined) ? '' : String(raw).trim();
+    var m = /^(\d{1,2}):(\d{2})$/.exec(text);
+    if (m) { return tpCheck(parseInt(m[1], 10), parseInt(m[2], 10)); }
+    var parts = text.split(/\s+/).filter(function (p) { return p !== ''; });
+    if (parts.length === 5 && parts[2] === '*' && parts[3] === '*' && parts[4] === '*') {
+        var pm = /^(\d{1,2})$/.exec(parts[0]);
+        var hm = /^(\d{1,2})$/.exec(parts[1]);
+        if (pm && hm) { return tpCheck(parseInt(hm[1], 10), parseInt(pm[1], 10)); }
+    }
+    return null;
+}
+
+// 首尾各补 3 条空白，第一个和最后一个刻度才能滚到中间指示条上
+function tpBuildWheel($wheel, count) {
+    var html = '';
+    for (var p = 0; p < 3; p++) { html += '<div class="tp-item"></div>'; }
+    for (var i = 0; i < count; i++) {
+        html += '<div class="tp-item" data-v="' + i + '">' + tpPad(i) + '</div>';
+    }
+    for (var q = 0; q < 3; q++) { html += '<div class="tp-item"></div>'; }
+    $wheel.html(html);
+}
+
+function tpRenderItems(wheel) {
+    wheel.$wheel.find('.tp-item[data-v]').each(function () {
+        $(this).toggleClass('tp-item-on', parseInt($(this).data('v'), 10) === wheel.cur);
+    });
+}
+
+function tpCurFromScroll(wheel) {
+    var idx = Math.round(wheel.$wheel.scrollTop() / TP_ITEM_H);
+    return Math.max(0, Math.min(wheel.count - 1, idx));
+}
+
+function tpScrollTo(wheel, value) {
+    wheel.cur = Math.max(0, Math.min(wheel.count - 1, value));
+    wheel.$wheel.scrollTop(wheel.cur * TP_ITEM_H);
+    tpRenderItems(wheel);
+}
+
+// 选中值写回隐藏域；一旦动过滚轮，原来存着的 cron 串就不再保留
+function tpSync(ctl) {
+    ctl.hour = ctl.hourWheel.cur;
+    ctl.minute = ctl.minWheel.cur;
+    var v = tpPad(ctl.hour) + ':' + tpPad(ctl.minute);
+    ctl.hidden.val(v);
+    ctl.trigger.val(v);
+    ctl.legacyRaw = '';
+    ctl.cur.removeClass('hidden').text('当前选择: ' + v);
+    ctl.legacy.addClass('hidden').text('');
+}
+
+function tpBindWheel(wheel, ctl) {
+    // 松手后吸附到最近刻度；值和位置都没变时什么都不做，避免自触发循环
+    wheel.$wheel.on('scroll', function () {
+        clearTimeout(wheel.t);
+        wheel.t = setTimeout(function () {
+            var idx = tpCurFromScroll(wheel);
+            var target = idx * TP_ITEM_H;
+            if (Math.abs(wheel.$wheel.scrollTop() - target) > 0.5) {
+                wheel.$wheel.stop(true).animate({scrollTop: target}, 100);
+            }
+            if (idx !== wheel.cur) {
+                wheel.cur = idx;
+                tpRenderItems(wheel);
+                tpSync(ctl);
+            }
+        }, 110);
+    });
+    // 点到哪条就滚到哪条居中
+    wheel.$wheel.on('click', '.tp-item[data-v]', function (ev) {
+        ev.stopPropagation();
+        var idx = parseInt($(this).data('v'), 10);
+        wheel.$wheel.stop(true).animate({scrollTop: idx * TP_ITEM_H}, 150);
+        clearTimeout(wheel.t);
+        wheel.t = setTimeout(function () {
+            wheel.cur = idx;
+            tpRenderItems(wheel);
+            tpSync(ctl);
+        }, 160);
+    });
+}
+
+// 回填/清空入口：raw 为列表里的运行时间原文
+function tpSetTime(prefix, raw) {
+    var ctl = TP[prefix];
+    if (!ctl) { return ''; }
+    var text = (raw === null || raw === undefined) ? '' : String(raw).trim();
+    if (text === '-') { text = ''; }
+    var got = tpResolve(text);
+    if (got) {
+        ctl.legacyRaw = '';
+        tpScrollTo(ctl.hourWheel, got.hour);
+        tpScrollTo(ctl.minWheel, got.minute);
+        ctl.hour = got.hour; ctl.minute = got.minute;
+        var v = tpPad(got.hour) + ':' + tpPad(got.minute);
+        ctl.hidden.val(v);
+        ctl.trigger.val(v);
+        ctl.cur.removeClass('hidden').text('当前选择: ' + v);
+        ctl.legacy.addClass('hidden').text('');
+    } else {
+        // 认不出来的旧值（例如 0 2 * * 1-5 只在工作日跑）先原样留在隐藏域里，
+        // 用户不动滚轮直接保存时就不会把原来的运行时间清成空；一滚就会被覆盖。
+        ctl.legacyRaw = text;
+        ctl.hour = null; ctl.minute = null;
+        ctl.hidden.val(text);
+        ctl.trigger.val('');
+        ctl.cur.addClass('hidden').text('');
+        if (text) {
+            ctl.legacy.text('这条任务原来的运行时间是「' + text + '」，不是当天时间点。滚一下滚轮选个时间点保存即可；不动则保持原值不变。').removeClass('hidden');
+        } else {
+            ctl.legacy.addClass('hidden').text('');
+        }
+    }
+    return got ? (tpPad(got.hour) + ':' + tpPad(got.minute)) : '';
+}
+
+function tpInit(prefix) {
+    var $trigger = $('#' + prefix + '_runtime_display');
+    var $hidden = $('#' + prefix + '_runtime');
+    if (!$trigger.length || !$hidden.length) { return; }
+    var $panel = $trigger.siblings('.tp-panel');
+    var $hours = $panel.find('.tp-hours');
+    var $mins = $panel.find('.tp-mins');
+    if (!$hours.length || !$mins.length) { return; }
+    tpBuildWheel($hours, 24);
+    tpBuildWheel($mins, 60);
+    var ctl = {
+        trigger: $trigger, hidden: $hidden, panel: $panel,
+        cur: $panel.find('.tp-cur'),
+        legacy: $panel.find('.tp-legacy'),
+        legacyRaw: '', hour: null, minute: null,
+        hourWheel: {$wheel: $hours, count: 24, cur: 0, t: null},
+        minWheel: {$wheel: $mins, count: 60, cur: 0, t: null}
+    };
+    TP[prefix] = ctl;
+    tpBindWheel(ctl.hourWheel, ctl);
+    tpBindWheel(ctl.minWheel, ctl);
+    $trigger.on('click', function () {
+        var opening = ctl.panel.hasClass('hidden');
+        ctl.panel.toggleClass('hidden');
+        // 打开时把滚轮对回当前值，别让人看着像没选中
+        if (opening && ctl.hour !== null) {
+            tpScrollTo(ctl.hourWheel, ctl.hour);
+            tpScrollTo(ctl.minWheel, ctl.minute);
+        }
+    });
+    $(document).on('mousedown', function (ev) {
+        if (ctl.panel.hasClass('hidden')) { return; }
+        var $t = $(ev.target);
+        if ($t.closest(ctl.panel).length || $t[0] === ctl.trigger[0]) { return; }
+        ctl.panel.addClass('hidden');
+    });
+    tpRenderItems(ctl.hourWheel);
+    tpRenderItems(ctl.minWheel);
+}
+
+
+
+$(document).ready(function () {
     // 打开页面就把创建/修改弹窗的两个下拉填好
     fillCaseOptions('#create_models', CASE_MODULES, '');
     fillCaseOptions('#create_tag', CASE_TAGS, '');
     fillCaseOptions('#edit_models', CASE_MODULES, '');
     fillCaseOptions('#edit_tag', CASE_TAGS, '');
+    // 运行时间时间点选择控件（两个弹窗各一套）
+    tpInit('create');
+    tpInit('edit');
     // ========== 创建任务 ==========
     $("#create_task_btn").click(function () {
         $("#createModal").css("display", "block");
@@ -355,7 +693,7 @@ $(document).ready(function () {
                 $("#create_tag").val("");
                 $("#create_case_ids").val("");
                 $("#create_emails").val("");
-                $("#create_runtime").val("");
+                tpSetTime('create', '');
                 currentPage = 1;
                 performQuery();
             },
@@ -406,13 +744,13 @@ $(document).ready(function () {
         var row = $(this).closest('tr');
         $('#edit_task_id').val(taskId);
         $('#edit_name').val(row.children().eq(1).text());
-        fillCaseOptions('#edit_models', CASE_MODULES, row.children().eq(2).text());
-        fillCaseOptions('#edit_tag', CASE_TAGS, row.children().eq(3).text());
-        // 用例ID列空值显示为 - ，回填时要清掉，否则会把占位符当成ID存回去
-        var rowCaseIds = row.children().eq(4).text().trim();
-        $('#edit_case_ids').val(rowCaseIds === '-' ? '' : rowCaseIds);
-        $('#edit_emails').val(row.children().eq(5).text());
-        $('#edit_runtime').val(row.children().eq(6).text());
+        fillCaseOptions('#edit_models', CASE_MODULES, tpReal(row.children().eq(2).text()));
+        fillCaseOptions('#edit_tag', CASE_TAGS, tpReal(row.children().eq(3).text()));
+        // 空值列显示的是占位符，回填时必须还原成空串，否则会把占位符当成真实值存回去
+        $('#edit_case_ids').val(tpReal(row.children().eq(4).text()));
+        $('#edit_emails').val(tpReal(row.children().eq(5).text()));
+        // 历史任务可能还存着 cron 串，统一交给控件解析
+        tpSetTime('edit', tpReal(row.children().eq(6).text()));
         $('#editModal').show();
     });
 
@@ -541,9 +879,9 @@ $(document).ready(function () {
         var taskCaseIds = $(this).data('task-case-ids') || '';
 
         $("#test_task_name").text(taskName);
-        $("#test_task_model").text(taskModel);
-        $("#test_task_tag").text(taskTag);
-        $("#test_task_case_ids").text(taskCaseIds ? taskCaseIds : '-');
+        $("#test_task_model").text(tpAll(taskModel));
+        $("#test_task_tag").text(tpAll(taskTag));
+        $("#test_task_case_ids").text(taskCaseIds ? taskCaseIds : TP_NONE);
         $("#test_result").html('<p class="text-gray-500 text-center">点击"开始运行"按钮执行任务测试</p>');
         $("#test_loading").addClass("hidden");
         $("#start_test_btn").prop("disabled", false).removeClass("opacity-50");
@@ -555,10 +893,9 @@ $(document).ready(function () {
     });
 
     $("#start_test_btn").click(function() {
-        var taskModel = $("#test_task_model").text();
-        var taskTag = $("#test_task_tag").text();
-        var taskCaseIds = $("#test_task_case_ids").text().trim();
-        if (taskCaseIds === '-') taskCaseIds = '';
+        var taskModel = tpReal($("#test_task_model").text());
+        var taskTag = tpReal($("#test_task_tag").text());
+        var taskCaseIds = tpReal($("#test_task_case_ids").text());
 
         $("#test_loading").removeClass("hidden");
         $("#test_result").empty();
@@ -734,11 +1071,11 @@ function performQuery() {
                     var row = $("<tr class='hover:bg-gray-50'></tr>");
                     row.append("<td class='px-6 py-4 whitespace-nowrap text-sm text-gray-500'>" + (item.id || '') + "</td>");
                     row.append("<td class='px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900'>" + (item.name || '') + "</td>");
-                    row.append("<td class='px-6 py-4 whitespace-nowrap text-sm text-gray-500'>" + (item.task_model || '') + "</td>");
-                    row.append("<td class='px-6 py-4 whitespace-nowrap text-sm text-gray-500'>" + (item.task_tag || '') + "</td>");
-                    row.append("<td class='px-6 py-4 whitespace-nowrap text-sm text-gray-500'>" + ((item.task_case_ids && item.task_case_ids.length) ? item.task_case_ids.join(', ') : '-') + "</td>");
-                    row.append("<td class='px-6 py-4 whitespace-nowrap text-sm text-gray-500'>" + (item.emails || '') + "</td>");
-                    row.append("<td class='px-6 py-4 whitespace-nowrap text-sm text-gray-500'>" + (item.runtime || '') + "</td>");
+                    row.append("<td class='px-6 py-4 whitespace-nowrap text-sm text-gray-500'>" + tpAll(item.task_model) + "</td>");
+                    row.append("<td class='px-6 py-4 whitespace-nowrap text-sm text-gray-500'>" + tpAll(item.task_tag) + "</td>");
+                    row.append("<td class='px-6 py-4 whitespace-nowrap text-sm text-gray-500'>" + ((item.task_case_ids && item.task_case_ids.length) ? item.task_case_ids.join(', ') : TP_NONE) + "</td>");
+                    row.append("<td class='px-6 py-4 whitespace-nowrap text-sm text-gray-500'>" + tpNone(item.emails) + "</td>");
+                    row.append("<td class='px-6 py-4 whitespace-nowrap text-sm text-gray-500'>" + tpNone(item.runtime) + "</td>");
 
                     var publishBtn = createPublishButton(item.id, item.publish);
                     row.append("<td class='px-6 py-4 whitespace-nowrap text-sm'>" + publishBtn + "</td>");
