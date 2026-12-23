@@ -8,6 +8,17 @@
     <script src="/static/js/chart.umd.js"></script>
     <link rel="stylesheet" href="/static/fontawesome/6.0.0/css/all.min.css">
     <style>
+        /* ===== 页面视觉基座 =====
+           只负责外观，不参与任何逻辑；页面显隐与取值仍由下方脚本用
+           hidden / opacity-50 / cursor-not-allowed 等 Tailwind 类控制。 */
+        :root {
+            --pv-line: #e2e8f0;
+            --pv-line-soft: #f1f5f9;
+            --pv-ink: #0f172a;
+            --pv-slate: #334155;
+            --pv-muted: #64748b;
+            --pv-accent: #2563eb;
+        }
         .chart-container {
             position: relative;
             height: 300px;
@@ -27,325 +38,548 @@
             transform: translateY(-2px);
             box-shadow: 0 4px 12px rgba(0,0,0,0.1);
         }
+
+        /* 卡片与分节 */
+        .pv-card {
+            background: #fff;
+            border: 1px solid var(--pv-line);
+            border-radius: 12px;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+        }
+        .pv-card-hd {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: .75rem;
+            padding: .875rem 1.25rem;
+            border-bottom: 1px solid var(--pv-line);
+        }
+        .pv-title {
+            font-size: .9375rem;
+            font-weight: 600;
+            color: var(--pv-ink);
+            letter-spacing: -.01em;
+        }
+        .pv-sub {
+            font-size: .75rem;
+            color: var(--pv-muted);
+            line-height: 1.5;
+        }
+        .pv-body { padding: 1.25rem; }
+        .pv-section {
+            display: flex;
+            align-items: baseline;
+            gap: .5rem;
+            font-size: .8125rem;
+            font-weight: 600;
+            color: var(--pv-slate);
+            margin-bottom: .75rem;
+        }
+        .pv-section::before {
+            content: "";
+            width: 3px;
+            height: .8125rem;
+            border-radius: 2px;
+            background: var(--pv-accent);
+            align-self: center;
+            flex: none;
+        }
+
+        /* 顶部横幅 */
+        .pv-hero {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 1.5rem;
+            padding: 1.5rem 1.75rem 1.5rem 3.5rem;
+            border-radius: 12px;
+            background: linear-gradient(120deg, #0f172a 0%, #1e293b 55%, #1d4ed8 100%);
+            box-shadow: 0 1px 2px rgba(15, 23, 42, .06);
+            margin-bottom: 1.25rem;
+        }
+
+        /* 状态徽标 */
+        .pv-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: .375rem;
+            padding: .25rem .625rem;
+            border-radius: 9999px;
+            font-size: .75rem;
+            font-weight: 500;
+            border: 1px solid var(--pv-line);
+            background: #f8fafc;
+            color: var(--pv-slate);
+            white-space: nowrap;
+        }
+        .pv-badge-on {
+            background: #ecfdf5;
+            border-color: #a7f3d0;
+            color: #047857;
+        }
+
+        /* KPI 指标卡 */
+        .pv-kpi {
+            padding: .875rem 1rem;
+            border: 1px solid var(--pv-line);
+            border-radius: 10px;
+            background: #fff;
+            min-width: 0;
+        }
+        .pv-kpi-label {
+            display: flex;
+            align-items: center;
+            gap: .375rem;
+            font-size: .75rem;
+            color: var(--pv-muted);
+            margin-bottom: .375rem;
+        }
+        .pv-kpi-val {
+            font-size: 1.5rem;
+            line-height: 1.2;
+            font-weight: 700;
+            color: var(--pv-ink);
+        }
+        .pv-kpi-unit {
+            font-size: .8125rem;
+            font-weight: 500;
+            color: var(--pv-muted);
+            margin-left: .125rem;
+        }
+
+        /* 数据表格 */
+        .pv-th {
+            padding: .625rem 1rem;
+            font-size: .75rem;
+            font-weight: 600;
+            color: #475569;
+            background: #f8fafc;
+            border-bottom: 1px solid var(--pv-line);
+            text-align: left;
+            white-space: nowrap;
+        }
+        .pv-td {
+            padding: .75rem 1rem;
+            font-size: .8125rem;
+            color: var(--pv-slate);
+            border-bottom: 1px solid var(--pv-line-soft);
+            white-space: nowrap;
+        }
+        /* 等宽数字，避免实时刷新时列宽跳动 */
+        .pv-num {
+            font-variant-numeric: tabular-nums;
+            -webkit-font-variant-numeric: tabular-nums;
+        }
+
+        /* 采集模式 / 指标选项 */
+        .pv-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: .5rem;
+            padding: .5rem .875rem;
+            border: 1px solid var(--pv-line);
+            border-radius: 8px;
+            background: #fff;
+            font-size: .8125rem;
+            color: var(--pv-slate);
+            cursor: pointer;
+            transition: border-color .15s ease, background-color .15s ease;
+            user-select: none;
+        }
+        .pv-chip:hover { border-color: #cbd5e1; background: #f8fafc; }
+
+        /* 接口配置行 */
+        .pv-api-row {
+            display: flex;
+            align-items: center;
+            gap: .5rem;
+            padding: .5rem .625rem;
+            border: 1px solid var(--pv-line);
+            border-radius: 8px;
+            background: #f8fafc;
+        }
+        .pv-api-row input {
+            flex: 1 1 auto;
+            min-width: 0;
+            padding: .375rem .625rem;
+            font-size: .8125rem;
+            border: 1px solid var(--pv-line);
+            border-radius: 6px;
+            background: #fff;
+            color: var(--pv-ink);
+        }
+        .pv-api-row input:focus {
+            outline: none;
+            border-color: var(--pv-accent);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, .12);
+        }
+        .pv-api-row + .pv-api-row { margin-top: .5rem; }
+
+        /* 滚动条（施压表格横向滚动条弱化） */
+        .pv-scroll::-webkit-scrollbar { height: 8px; }
+        .pv-scroll::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        .pv-scroll::-webkit-scrollbar-track { background: transparent; }
     </style>
 </head>
-<body class="bg-gray-50">
+<body class="antialiased" style="background:#f1f5f9;">
 <a href="/performance/performance_main" title="返回上一级" aria-label="返回上一级" class="fixed top-4 left-4 z-50 inline-flex items-center justify-center w-9 h-9 bg-white border border-gray-300 rounded-full shadow text-gray-700 hover:bg-gray-100" style="position:fixed;top:16px;left:16px;z-index:9999;text-decoration:none;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg></a>
 
     <div class="container mx-auto px-4 py-6 max-w-7xl">
-        <!-- 头部 -->
-        <div class="bg-white rounded-lg shadow-md p-6 mb-6">
-            <h1 class="text-2xl font-bold text-gray-800 mb-4">
-                <i class="fas fa-server mr-2 text-blue-600"></i>
-                服务端性能监控平台
-            </h1>
+        <!-- 页头 -->
+        <div class="pv-hero">
+            <div class="min-w-0">
+                <h1 class="text-xl font-semibold text-white flex items-center">
+                    <i class="fas fa-server mr-2.5 text-blue-300"></i>
+                    服务端性能监控平台
+                </h1>
+                <p class="text-xs mt-1.5" style="color:#94a3b8;">
+                    采集目标服务器 CPU / 内存 / 磁盘 / 网络指标，并同步记录施压服务器的并发、请求量与响应耗时
+                </p>
+            </div>
+            <div class="flex items-center gap-2 pt-1 flex-none">
+                <span id="runBadge" class="pv-badge" style="background:rgba(255,255,255,.10);border-color:rgba(255,255,255,.20);color:#e2e8f0;">
+                    <span id="runDot" class="inline-block w-1.5 h-1.5 rounded-full" style="background:#94a3b8;"></span>
+                    <span id="runText">未开始</span>
+                </span>
+            </div>
+        </div>
 
-            <!-- 配置区域 -->
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-                <!-- 采集模式选择 -->
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-2">采集模式</label>
-                    <div class="flex space-x-4">
-                        <label class="flex items-center cursor-pointer">
-                            <input type="radio" name="collectMode" value="local" checked
-                                   class="w-4 h-4 text-blue-600" onchange="toggleMode()">
-                            <span class="ml-2 text-gray-700">
-                                <i class="fas fa-laptop mr-1"></i>本机采集
-                            </span>
-                        </label>
-                        <label class="flex items-center cursor-pointer">
-                            <input type="radio" name="collectMode" value="remote"
-                                   class="w-4 h-4 text-blue-600" onchange="toggleMode()">
-                            <span class="ml-2 text-gray-700">
-                                <i class="fas fa-network-wired mr-1"></i>远程SSH
-                            </span>
-                        </label>
+        <!-- 采集配置 -->
+        <div class="pv-card mb-5">
+            <div class="pv-card-hd">
+                <span class="pv-title"><i class="fas fa-sliders-h mr-2 text-blue-600"></i>采集配置</span>
+                <span class="pv-sub">选择采集方式与被监控对象</span>
+            </div>
+            <div class="pv-body">
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-x-6 gap-y-5">
+                    <!-- 采集模式 -->
+                    <div>
+                        <div class="pv-section">采集模式</div>
+                        <div class="flex flex-wrap gap-3">
+                            <label class="pv-chip">
+                                <input type="radio" name="collectMode" value="local" checked
+                                       class="w-3.5 h-3.5 text-blue-600" onchange="toggleMode()">
+                                <span><i class="fas fa-laptop mr-1.5 text-slate-400"></i>本机采集</span>
+                            </label>
+                            <label class="pv-chip">
+                                <input type="radio" name="collectMode" value="remote"
+                                       class="w-3.5 h-3.5 text-blue-600" onchange="toggleMode()">
+                                <span><i class="fas fa-network-wired mr-1.5 text-slate-400"></i>远程 SSH</span>
+                            </label>
+                            <label class="pv-chip">
+                                <input type="radio" name="collectMode" value="test"
+                                       class="w-3.5 h-3.5 text-blue-600" onchange="toggleMode()">
+                                <span><i class="fas fa-flask mr-1.5 text-slate-400"></i>模拟数据</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- 模拟数据模式说明（默认隐藏） -->
+                    <div id="testModeHint" class="hidden fade-in">
+                        <div class="pv-section">模拟数据模式</div>
+                        <div class="pv-card" style="padding:.875rem 1rem;">
+                            <p class="pv-sub" style="margin:0;">
+                                <i class="fas fa-circle-info mr-1.5 text-blue-500"></i>
+                                该模式不会连接任何真实机器，系统指标与施压统计均由后端模拟生成，
+                                可用于演示看板效果与前后端联调。需要真实数据请切换到本机采集或远程 SSH。
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- 远程配置（默认隐藏） -->
+                    <div id="remoteConfig" class="hidden fade-in">
+                        <div class="pv-section">被监控服务器</div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <input type="text" id="serverIp" placeholder="服务器IP (如: 192.168.1.9)"
+                                   class="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <input type="text" id="serverUser" placeholder="用户名 (如: kuoliu)"
+                                   class="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <input type="password" id="serverPassword" placeholder="密码"
+                                   class="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 sm:col-span-2">
+                        </div>
                     </div>
                 </div>
 
-                <!-- 远程配置（默认隐藏） -->
-                <div id="remoteConfig" class="hidden fade-in">
-                    <div class="grid grid-cols-2 gap-2">
-                        <input type="text" id="serverIp" placeholder="服务器IP (如: 192.168.1.9)"
-                               class="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
-                        <input type="text" id="serverUser" placeholder="用户名 (如: kuoliu)"
-                               class="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
-                        <input type="password" id="serverPassword" placeholder="密码"
-                               class="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                               style="grid-column: span 2;">
-                    </div>
-                </div>
-
-                <!-- 施压服务器监控配置（新增） -->
-                <div id="stressServerSection" class="border-t border-gray-200 pt-4 mb-4">
-                    <h3 class="text-sm font-medium text-gray-700 mb-3">
-                        <i class="fas fa-bolt mr-2 text-yellow-600"></i>施压服务器监控（可选）
-                    </h3>
-                    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
+                <!-- 施压服务器监控 -->
+                <div id="stressServerSection" class="hidden" style="border-top:1px solid var(--pv-line);margin-top:1.5rem;padding-top:1.5rem;">
+                    <div class="pv-section">施压服务器（可选）</div>
+                    <p class="pv-sub" id="stressSshHint" style="margin:-.375rem 0 .75rem;">
+                        填写施压机器后，除系统指标外还会拉取该机器对各个接口的实际压测数据
+                    </p>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-3" id="stressSshFields">
                         <input type="text" id="stressServerIp" placeholder="施压服务器IP (如: 192.168.1.100)"
-                               class="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-yellow-500">
+                               class="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
                         <input type="text" id="stressServerUser" placeholder="用户名 (如: root)"
-                               class="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-yellow-500">
+                               class="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
                         <input type="password" id="stressServerPassword" placeholder="SSH密码"
-                               class="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-yellow-500">
+                               class="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
                     </div>
 
-                    <!-- 接口配置区域 -->
-                    <div id="apiConfigSection" class="hidden mt-3 mb-3">
-                        <div class="bg-blue-50 border border-blue-200 rounded-lg p-3">
-                            <div class="flex items-center justify-between mb-2">
-                                <h4 class="text-sm font-semibold text-gray-800">
-                                    <i class="fas fa-cog mr-2 text-blue-600"></i>配置要监控的接口
-                                </h4>
+                    <!-- 接口配置 -->
+                    <div id="apiConfigSection" class="hidden mt-5">
+                        <div class="rounded-lg" style="border:1px solid var(--pv-line);background:#f8fafc;padding:.875rem 1rem;">
+                            <div class="flex items-center justify-between mb-3">
+                                <div>
+                                    <h4 class="pv-title">被压测接口</h4>
+                                    <p class="pv-sub">用于统计每个接口的并发、请求量与响应耗时</p>
+                                </div>
                                 <button onclick="addApiConfigRow()"
-                                        class="px-3 py-1 bg-blue-600 text-white text-sm rounded hover:bg-blue-700 transition-colors">
+                                        class="px-3 py-1.5 bg-blue-600 text-white text-sm rounded-md hover:bg-blue-700 transition-colors">
                                     <i class="fas fa-plus mr-1"></i>添加接口
                                 </button>
                             </div>
-                            <div id="apiConfigContainer" class="space-y-2">
+                            <div id="apiConfigContainer">
                                 <!-- 动态添加接口配置行 -->
                             </div>
                         </div>
                     </div>
 
-                    <!-- 施压服务器实时统计表 -->
-                    <div id="stressMonitorTable" class="hidden mt-4">
-                        <div class="bg-gradient-to-r from-yellow-50 to-orange-50 border-2 border-yellow-300 rounded-lg p-4 shadow-md">
-                            <div class="flex items-center justify-between mb-3">
-                                <h4 class="text-base font-bold text-gray-800">
-                                    <i class="fas fa-chart-bar mr-2 text-yellow-700"></i>施压服务器实时请求统计
-                                </h4>
-                                <div class="flex items-center space-x-2">
-                                    <span class="inline-block w-2 h-2 bg-green-500 rounded-full animate-pulse"></span>
-                                    <span class="text-xs text-gray-600">实时监控中</span>
+                    <!-- 施压服务器实时统计 -->
+                    <div id="stressMonitorTable" class="hidden mt-5">
+                        <div class="pv-card">
+                            <div class="pv-card-hd">
+                                <div>
+                                    <span class="pv-title"><i class="fas fa-chart-column mr-2 text-blue-600"></i>施压服务器实时统计</span>
+                                    <p class="pv-sub" style="margin:.125rem 0 0;">该机器对每个被压测接口的实际发送与响应情况</p>
                                 </div>
+                                <span id="stressLiveBadge" class="pv-badge">
+                                    <span id="stressLiveDot" class="inline-block w-1.5 h-1.5 rounded-full" style="background:#94a3b8;"></span>
+                                    <span id="stressLiveText">未开始</span>
+                                </span>
                             </div>
+                            <div class="pv-body">
+                                <!-- 汇总指标 -->
+                                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+                                    <div class="pv-kpi">
+                                        <div class="pv-kpi-label"><i class="fas fa-users text-blue-500"></i>总并发数</div>
+                                        <p id="totalConcurrency" class="pv-kpi-val pv-num text-blue-600">--</p>
+                                    </div>
+                                    <div class="pv-kpi">
+                                        <div class="pv-kpi-label"><i class="fas fa-paper-plane text-green-500"></i>总请求数</div>
+                                        <p id="totalRequests" class="pv-kpi-val pv-num text-green-600">--</p>
+                                    </div>
+                                    <div class="pv-kpi">
+                                        <div class="pv-kpi-label"><i class="fas fa-stopwatch text-purple-500"></i>平均响应时间</div>
+                                        <p id="avgResponseTime" class="pv-kpi-val pv-num text-purple-600">-- ms</p>
+                                    </div>
+                                    <div class="pv-kpi">
+                                        <div class="pv-kpi-label"><i class="fas fa-triangle-exclamation text-red-500"></i>失败请求数</div>
+                                        <p id="failedRequests" class="pv-kpi-val pv-num text-red-600">--</p>
+                                    </div>
+                                </div>
 
-                            <!-- 总体统计卡片 -->
-                            <div class="grid grid-cols-4 gap-3 mb-4">
-                                <div class="bg-white rounded-lg p-3 border-l-4 border-blue-500">
-                                    <p class="text-xs text-gray-600 mb-1">总并发数</p>
-                                    <p id="totalConcurrency" class="text-2xl font-bold text-blue-600">--</p>
-                                </div>
-                                <div class="bg-white rounded-lg p-3 border-l-4 border-green-500">
-                                    <p class="text-xs text-gray-600 mb-1">总请求数</p>
-                                    <p id="totalRequests" class="text-2xl font-bold text-green-600">--</p>
-                                </div>
-                                <div class="bg-white rounded-lg p-3 border-l-4 border-purple-500">
-                                    <p class="text-xs text-gray-600 mb-1">平均响应时间</p>
-                                    <p id="avgResponseTime" class="text-2xl font-bold text-purple-600">-- ms</p>
-                                </div>
-                                <div class="bg-white rounded-lg p-3 border-l-4 border-red-500">
-                                    <p class="text-xs text-gray-600 mb-1">失败请求数</p>
-                                    <p id="failedRequests" class="text-2xl font-bold text-red-600">--</p>
+                                <!-- 接口明细 -->
+                                <div class="overflow-x-auto pv-scroll rounded-lg border" style="border-color:var(--pv-line);">
+                                    <table class="min-w-full bg-white">
+                                        <thead>
+                                            <tr>
+                                                <th class="pv-th">接口名称</th>
+                                                <th class="pv-th">接口路径</th>
+                                                <th class="pv-th">当前并发</th>
+                                                <th class="pv-th">发送请求数</th>
+                                                <th class="pv-th">平均响应时间</th>
+                                                <th class="pv-th">失败数</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="stressTableBody">
+                                            <!-- 动态填充各接口数据 -->
+                                        </tbody>
+                                    </table>
                                 </div>
                             </div>
+                        </div>
 
-                            <!-- 各接口详细统计表 -->
-                            <div class="overflow-x-auto">
-                                <table class="min-w-full divide-y divide-gray-200 bg-white rounded-lg overflow-hidden">
-                                    <thead class="bg-gradient-to-r from-yellow-100 to-orange-100">
-                                        <tr>
-                                            <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700 uppercase tracking-wider">
-                                                <i class="fas fa-tag mr-1"></i>接口名称
-                                            </th>
-                                            <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700 uppercase tracking-wider">
-                                                <i class="fas fa-link mr-1"></i>接口URL
-                                            </th>
-                                            <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700 uppercase tracking-wider">
-                                                <i class="fas fa-tachometer-alt mr-1"></i>当前并发数
-                                            </th>
-                                            <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700 uppercase tracking-wider">
-                                                <i class="fas fa-exchange-alt mr-1"></i>发送请求数
-                                            </th>
-                                            <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700 uppercase tracking-wider">
-                                                <i class="fas fa-clock mr-1"></i>平均响应时间
-                                            </th>
-                                            <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700 uppercase tracking-wider">
-                                                <i class="fas fa-exclamation-triangle mr-1"></i>失败数
-                                            </th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="stressTableBody" class="divide-y divide-gray-200">
-                                        <!-- 动态填充各接口数据 -->
-                                    </tbody>
-                                </table>
+                        <!-- 并发数趋势图 -->
+                        <div class="pv-card mt-4">
+                            <div class="pv-card-hd">
+                                <span class="pv-title"><i class="fas fa-chart-line mr-2 text-blue-600"></i>并发数趋势</span>
+                                <span class="pv-sub">最近 50 个采样点</span>
                             </div>
-                            <p class="text-xs text-gray-600 mt-3">
-                                <i class="fas fa-info-circle mr-1"></i>
-                                此表格显示施压服务器对每个配置接口的实际发送请求数和性能指标
-                            </p>
-                            <!-- 并发数折线图 -->
-                            <div class="mt-4 bg-white rounded-lg p-4 border border-yellow-200">
-                                <h4 class="text-sm font-semibold text-gray-800 mb-3">
-                                    <i class="fas fa-chart-line mr-2 text-yellow-600"></i>并发数趋势图
-                                </h4>
-                                <div style="height: 300px;">
+                            <div class="pv-body">
+                                <div class="chart-container">
                                     <canvas id="concurrencyChart"></canvas>
                                 </div>
-
+                            </div>
                         </div>
                     </div>
                 </div>
 
+                    <!-- 监控指标 -->
+                    <div style="border-top:1px solid var(--pv-line);margin-top:1.5rem;padding-top:1.5rem;">
+                        <div class="pv-section">监控指标</div>
+                        <div class="flex flex-wrap gap-3">
+                            <label class="pv-chip">
+                                <input type="checkbox" class="data-type-checkbox w-3.5 h-3.5 text-blue-600 rounded"
+                                       value="cpu" checked onchange="updateChartVisibility()">
+                                <span><i class="fas fa-microchip mr-1.5 text-blue-500"></i>CPU使用率</span>
+                            </label>
+                            <label class="pv-chip">
+                                <input type="checkbox" class="data-type-checkbox w-3.5 h-3.5 text-blue-600 rounded"
+                                       value="memory" checked onchange="updateChartVisibility()">
+                                <span><i class="fas fa-memory mr-1.5 text-purple-500"></i>内存使用</span>
+                            </label>
+                            <label class="pv-chip">
+                                <input type="checkbox" class="data-type-checkbox w-3.5 h-3.5 text-blue-600 rounded"
+                                       value="disk" onchange="updateChartVisibility()">
+                                <span><i class="fas fa-hdd mr-1.5 text-orange-500"></i>磁盘IO</span>
+                            </label>
+                            <label class="pv-chip">
+                                <input type="checkbox" class="data-type-checkbox w-3.5 h-3.5 text-blue-600 rounded"
+                                       value="network" onchange="updateChartVisibility()">
+                                <span><i class="fas fa-network-wired mr-1.5 text-green-500"></i>网络流量</span>
+                            </label>
+                        </div>
+                    </div>
 
-            </div>
-
-            <!-- 数据类型选择 -->
-            <div class="mb-4">
-                <label class="block text-sm font-medium text-gray-700 mb-2">监控指标</label>
-                <div class="flex flex-wrap gap-3">
-                    <label class="flex items-center cursor-pointer">
-                        <input type="checkbox" class="data-type-checkbox w-4 h-4 text-blue-600 rounded"
-                               value="cpu" checked onchange="updateChartVisibility()">
-                        <span class="ml-2 text-gray-700">CPU使用率</span>
-                    </label>
-                    <label class="flex items-center cursor-pointer">
-                        <input type="checkbox" class="data-type-checkbox w-4 h-4 text-blue-600 rounded"
-                               value="memory" checked onchange="updateChartVisibility()">
-                        <span class="ml-2 text-gray-700">内存使用</span>
-                    </label>
-                    <label class="flex items-center cursor-pointer">
-                        <input type="checkbox" class="data-type-checkbox w-4 h-4 text-blue-600 rounded"
-                               value="disk" onchange="updateChartVisibility()">
-                        <span class="ml-2 text-gray-700">磁盘IO</span>
-                    </label>
-                    <label class="flex items-center cursor-pointer">
-                        <input type="checkbox" class="data-type-checkbox w-4 h-4 text-blue-600 rounded"
-                               value="network" onchange="updateChartVisibility()">
-                        <span class="ml-2 text-gray-700">网络流量</span>
-                    </label>
+                    <!-- 操作按钮 -->
+                    <div class="flex flex-wrap items-center gap-3" style="border-top:1px solid var(--pv-line);margin-top:1.5rem;padding-top:1.5rem;">
+                        <button id="startBtn" onclick="startCollect()"
+                                class="px-5 py-2 bg-green-600 text-white text-sm font-medium rounded-md hover:bg-green-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                            <i class="fas fa-play mr-2"></i>开始采集
+                        </button>
+                        <button id="stopBtn" onclick="stopCollect()" disabled
+                                class="px-5 py-2 bg-red-600 text-white text-sm font-medium rounded-md hover:bg-red-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                            <i class="fas fa-stop mr-2"></i>停止采集
+                        </button>
+                        <button onclick="clearData()"
+                                class="px-5 py-2 bg-white text-slate-700 text-sm font-medium rounded-md border transition-colors hover:bg-slate-50"
+                                style="border-color:var(--pv-line);">
+                            <i class="fas fa-trash mr-2 text-slate-400"></i>清空数据
+                        </button>
+                    </div>
                 </div>
-            </div>
 
-            <!-- 操作按钮 -->
-            <div class="flex space-x-3">
-                <button id="startBtn" onclick="startCollect()"
-                        class="px-6 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 transition-colors">
-                    <i class="fas fa-play mr-2"></i>开始采集
-                </button>
-                <button id="stopBtn" onclick="stopCollect()" disabled
-                        class="px-6 py-2 bg-red-600 text-white rounded-md hover:bg-red-700 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed">
-                    <i class="fas fa-stop mr-2"></i>停止采集
-                </button>
-                <button onclick="clearData()"
-                        class="px-6 py-2 bg-gray-600 text-white rounded-md hover:bg-gray-700 transition-colors">
-                    <i class="fas fa-trash mr-2"></i>清空数据
-                </button>
-            </div>
-
-            <!-- 状态信息 -->
-            <div id="statusInfo" class="mt-4 hidden">
-                <div class="bg-blue-50 border-l-4 border-blue-500 p-3 rounded">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <p class="text-sm text-blue-700">
-                                <i class="fas fa-info-circle mr-2"></i>
-                                状态: <span id="statusText">采集中...</span>
-                            </p>
-                            <p class="text-xs text-blue-600 mt-1">
-                                已采集帧数: <span id="frameCount">0</span> |
-                                持续时间: <span id="duration">0</span>秒
-                            </p>
+                <!-- 状态信息 -->
+                <div id="statusInfo" class="hidden" style="border-top:1px solid var(--pv-line);padding:0 1.25rem;">
+                    <div class="flex items-center justify-between py-3">
+                        <div class="text-sm" style="color:var(--pv-slate);">
+                            <span id="statusText">采集中...</span>
+                            <span style="color:#cbd5e1;margin:0 .5rem;">|</span>
+                            <span class="pv-sub">已采集帧数</span>
+                            <span id="frameCount" class="pv-num font-medium" style="color:var(--pv-ink);">0</span>
+                            <span style="color:#cbd5e1;margin:0 .5rem;">|</span>
+                            <span class="pv-sub">持续时间</span>
+                            <span id="duration" class="pv-num font-medium" style="color:var(--pv-ink);">0</span>
+                            <span class="pv-sub">秒</span>
                         </div>
-                        <div class="flex items-center space-x-2">
-                            <span class="inline-block w-3 h-3 bg-green-500 rounded-full animate-pulse"></span>
-                            <span class="text-sm text-blue-700">实时</span>
-                        </div>
+                        <span class="pv-badge pv-badge-on">
+                            <span class="inline-block w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse"></span>
+                            实时
+                        </span>
                     </div>
                 </div>
             </div>
-        </div>
-
-        <!-- 实时指标卡片 -->
-        <div id="metricCards" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6 hidden">
-            <!-- CPU卡片 -->
-            <div class="metric-card bg-white rounded-lg shadow-md p-4 border-l-4 border-blue-500">
-                <div class="flex items-center justify-between mb-2">
-                    <h3 class="text-sm font-medium text-gray-600">CPU使用率</h3>
-                    <i class="fas fa-microchip text-blue-500"></i>
+        <!-- 实时指标 -->
+        <div id="metricCards" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-5 hidden">
+            <!-- CPU -->
+            <div class="metric-card pv-card p-4" data-metric="cpu">
+                <div class="pv-kpi-label">
+                    <span class="inline-flex items-center justify-center w-7 h-7 rounded-md" style="background:#eff6ff;color:#2563eb;">
+                        <i class="fas fa-microchip text-xs"></i>
+                    </span>
+                    CPU使用率
                 </div>
-                <p class="text-2xl font-bold text-gray-800" id="cpuValue">--%</p>
-                <p class="text-xs text-gray-500 mt-1">核心数: <span id="cpuCores">--</span></p>
+                <p class="pv-kpi-val pv-num" id="cpuValue">--%</p>
+                <p class="pv-sub pv-num mt-1">核心数 <span id="cpuCores">--</span></p>
             </div>
 
-            <!-- 内存卡片 -->
-            <div class="metric-card bg-white rounded-lg shadow-md p-4 border-l-4 border-purple-500">
-                <div class="flex items-center justify-between mb-2">
-                    <h3 class="text-sm font-medium text-gray-600">内存使用</h3>
-                    <i class="fas fa-memory text-purple-500"></i>
+            <!-- 内存 -->
+            <div class="metric-card pv-card p-4" data-metric="memory">
+                <div class="pv-kpi-label">
+                    <span class="inline-flex items-center justify-center w-7 h-7 rounded-md" style="background:#faf5ff;color:#9333ea;">
+                        <i class="fas fa-memory text-xs"></i>
+                    </span>
+                    内存使用
                 </div>
-                <p class="text-2xl font-bold text-gray-800" id="memValue">--%</p>
-                <p class="text-xs text-gray-500 mt-1"><span id="memUsed">--</span> / <span id="memTotal">--</span> MB</p>
+                <p class="pv-kpi-val pv-num" id="memValue">--%</p>
+                <p class="pv-sub pv-num mt-1"><span id="memUsed">--</span> / <span id="memTotal">--</span> MB</p>
             </div>
 
-            <!-- 磁盘卡片 -->
-            <div class="metric-card bg-white rounded-lg shadow-md p-4 border-l-4 border-orange-500">
-                <div class="flex items-center justify-between mb-2">
-                    <h3 class="text-sm font-medium text-gray-600">磁盘使用</h3>
-                    <i class="fas fa-hdd text-orange-500"></i>
+            <!-- 磁盘 -->
+            <div class="metric-card pv-card p-4" data-metric="disk">
+                <div class="pv-kpi-label">
+                    <span class="inline-flex items-center justify-center w-7 h-7 rounded-md" style="background:#fff7ed;color:#ea580c;">
+                        <i class="fas fa-hdd text-xs"></i>
+                    </span>
+                    磁盘使用
                 </div>
-                <p class="text-2xl font-bold text-gray-800" id="diskValue">--%</p>
-                <p class="text-xs text-gray-500 mt-1"><span id="diskUsed">--</span> / <span id="diskTotal">--</span> GB</p>
+                <p class="pv-kpi-val pv-num" id="diskValue">--%</p>
+                <p class="pv-sub pv-num mt-1"><span id="diskUsed">--</span> / <span id="diskTotal">--</span> GB</p>
             </div>
 
-            <!-- 网络卡片 -->
-            <div class="metric-card bg-white rounded-lg shadow-md p-4 border-l-4 border-green-500">
-                <div class="flex items-center justify-between mb-2">
-                    <h3 class="text-sm font-medium text-gray-600">网络流量</h3>
-                    <i class="fas fa-network-wired text-green-500"></i>
+            <!-- 网络 -->
+            <div class="metric-card pv-card p-4" data-metric="network">
+                <div class="pv-kpi-label">
+                    <span class="inline-flex items-center justify-center w-7 h-7 rounded-md" style="background:#f0fdf4;color:#16a34a;">
+                        <i class="fas fa-network-wired text-xs"></i>
+                    </span>
+                    网络流量
                 </div>
-                <p class="text-sm font-bold text-gray-800">
+                <p class="text-sm font-semibold pv-num" style="color:var(--pv-ink);">
                     ↑ <span id="netSent">--</span> MB<br>
                     ↓ <span id="netRecv">--</span> MB
                 </p>
             </div>
         </div>
 
-        <!-- 图表区域 -->
-        <div id="chartsContainer" class="space-y-6 hidden">
-            <!-- CPU图表 -->
-            <div class="chart-wrapper bg-white rounded-lg shadow-md p-4" data-chart="cpu">
-                <h3 class="text-lg font-semibold text-gray-800 mb-3">
-                    <i class="fas fa-microchip mr-2 text-blue-600"></i>CPU使用率趋势
-                </h3>
-                <div class="chart-container">
-                    <canvas id="cpuChart"></canvas>
+        <!-- 趋势图表 -->
+        <div id="chartsContainer" class="grid grid-cols-1 xl:grid-cols-2 gap-5 hidden">
+            <div class="chart-wrapper pv-card" data-chart="cpu">
+                <div class="pv-card-hd">
+                    <span class="pv-title"><i class="fas fa-microchip mr-2 text-blue-600"></i>CPU使用率趋势</span>
+                    <span class="pv-sub">最近 50 个采样点</span>
+                </div>
+                <div class="pv-body">
+                    <div class="chart-container">
+                        <canvas id="cpuChart"></canvas>
+                    </div>
                 </div>
             </div>
 
-            <!-- 内存图表 -->
-            <div class="chart-wrapper bg-white rounded-lg shadow-md p-4" data-chart="memory">
-                <h3 class="text-lg font-semibold text-gray-800 mb-3">
-                    <i class="fas fa-memory mr-2 text-purple-600"></i>内存使用趋势
-                </h3>
-                <div class="chart-container">
-                    <canvas id="memoryChart"></canvas>
+            <div class="chart-wrapper pv-card" data-chart="memory">
+                <div class="pv-card-hd">
+                    <span class="pv-title"><i class="fas fa-memory mr-2 text-purple-600"></i>内存使用趋势</span>
+                    <span class="pv-sub">最近 50 个采样点</span>
+                </div>
+                <div class="pv-body">
+                    <div class="chart-container">
+                        <canvas id="memoryChart"></canvas>
+                    </div>
                 </div>
             </div>
 
-            <!-- 磁盘图表 -->
-            <div class="chart-wrapper bg-white rounded-lg shadow-md p-4" data-chart="disk">
-                <h3 class="text-lg font-semibold text-gray-800 mb-3">
-                    <i class="fas fa-hdd mr-2 text-orange-600"></i>磁盘IO趋势
-                </h3>
-                <div class="chart-container">
-                    <canvas id="diskChart"></canvas>
+            <div class="chart-wrapper pv-card" data-chart="disk">
+                <div class="pv-card-hd">
+                    <span class="pv-title"><i class="fas fa-hdd mr-2 text-orange-600"></i>磁盘IO趋势</span>
+                    <span class="pv-sub">最近 50 个采样点</span>
+                </div>
+                <div class="pv-body">
+                    <div class="chart-container">
+                        <canvas id="diskChart"></canvas>
+                    </div>
                 </div>
             </div>
 
-            <!-- 网络图表 -->
-            <div class="chart-wrapper bg-white rounded-lg shadow-md p-4" data-chart="network">
-                <h3 class="text-lg font-semibold text-gray-800 mb-3">
-                    <i class="fas fa-network-wired mr-2 text-green-600"></i>网络流量趋势
-                </h3>
-                <div class="chart-container">
-                    <canvas id="networkChart"></canvas>
+            <div class="chart-wrapper pv-card" data-chart="network">
+                <div class="pv-card-hd">
+                    <span class="pv-title"><i class="fas fa-network-wired mr-2 text-green-600"></i>网络流量趋势</span>
+                    <span class="pv-sub">最近 50 个采样点</span>
+                </div>
+                <div class="pv-body">
+                    <div class="chart-container">
+                        <canvas id="networkChart"></canvas>
+                    </div>
                 </div>
             </div>
         </div>
-    </div>
 
+        <p class="text-center text-xs mt-6 mb-2" style="color:#94a3b8;">
+            采样间隔 1 秒 · 趋势图保留最近 50 个点 · 施压数据每 3 秒拉取一次
+        </p>
+    </div>
     <script>
         // 全局变量
         let collectTimer = null;
@@ -364,12 +598,11 @@
         // 检查施压服务器配置并显示监控表格
         function checkStressServerMonitor() {
             const mode = document.querySelector('input[name="collectMode"]:checked').value;
-            const stressServerSection = document.getElementById('stressServerSection');
             const apiConfigSection = document.getElementById('apiConfigSection');
             const stressMonitorTable = document.getElementById('stressMonitorTable');
 
-            // 只有在远程模式下才显示
-            if (mode === 'remote') {
+            // 远程SSH与模拟数据模式下都显示接口配置和监控表格
+            if (mode === 'remote' || mode === 'test') {
                 // 显示接口配置区域和监控表格
                 apiConfigSection.classList.remove('hidden');
                 stressMonitorTable.classList.remove('hidden');
@@ -387,6 +620,39 @@
             }
         }
 
+        // 更新页头与施压统计卡的运行状态徽标
+        function setRunBadge(text, running) {
+            const badge = document.getElementById('runBadge');
+            const dot = document.getElementById('runDot');
+            const label = document.getElementById('runText');
+            if (badge && dot && label) {
+                label.textContent = text;
+                dot.style.background = running ? '#22c55e' : '#94a3b8';
+                if (running) {
+                    // 清掉页头深色底上的内联配色，改用徽标选中态样式
+                    badge.classList.add('pv-badge-on');
+                    badge.style.background = '';
+                    badge.style.borderColor = '';
+                    badge.style.color = '';
+                } else {
+                    badge.classList.remove('pv-badge-on');
+                    badge.style.background = 'rgba(255,255,255,.10)';
+                    badge.style.borderColor = 'rgba(255,255,255,.20)';
+                    badge.style.color = '#e2e8f0';
+                }
+            }
+
+            // 施压统计卡同款徽标（浅色卡片上，用默认徽标配色）
+            const sBadge = document.getElementById('stressLiveBadge');
+            const sDot = document.getElementById('stressLiveDot');
+            const sText = document.getElementById('stressLiveText');
+            if (sBadge && sDot && sText) {
+                sText.textContent = text;
+                sDot.style.background = running ? '#22c55e' : '#94a3b8';
+                sBadge.classList.toggle('pv-badge-on', running);
+            }
+        }
+
         // 添加接口配置行
         function addApiConfigRow() {
             const container = document.getElementById('apiConfigContainer');
@@ -394,14 +660,14 @@
 
             const rowDiv = document.createElement('div');
             rowDiv.id = rowId;
-            rowDiv.className = 'flex items-center space-x-2 bg-white p-2 rounded border border-blue-200';
+            rowDiv.className = 'pv-api-row';
             rowDiv.innerHTML = `
                 <input type="text" placeholder="接口名称 (如: 登录)"
-                       class="flex-1 px-2 py-1 border border-gray-300 rounded text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 api-name-input">
+                       class="api-name-input">
                 <input type="text" placeholder="接口路径 (如: /api/login)"
-                       class="flex-1 px-2 py-1 border border-gray-300 rounded text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 api-path-input">
+                       class="api-path-input">
                 <button onclick="removeApiConfigRow('${rowId}')"
-                        class="px-2 py-1 text-red-600 hover:text-red-800 transition-colors">
+                        class="px-1.5 py-1 text-red-500 hover:text-red-700 transition-colors">
                     <i class="fas fa-trash-alt"></i>
                 </button>
             `;
@@ -465,27 +731,27 @@
             if (apiConfigList.length > 0) {
                 apiConfigList.forEach((api, index) => {
                     const row = document.createElement('tr');
-                    row.className = 'hover:bg-gray-50 transition-colors';
+                    row.className = 'transition-colors hover:bg-slate-50';
                     row.id = 'stress-row-' + index;
-                    row.innerHTML = `                        <td class="px-4 py-3 whitespace-nowrap">
-                            <span class="text-sm font-medium text-gray-800">${api.name}</span>
+                    row.innerHTML = `                        <td class="pv-td">
+                            <span class="font-medium" style="color:var(--pv-ink);">${api.name}</span>
                         </td>
-                        <td class="px-4 py-3 whitespace-nowrap">
-                            <span class="text-sm font-mono text-gray-600">${api.path}</span>
+                        <td class="pv-td">
+                            <span class="font-mono" style="color:var(--pv-muted);">${api.path}</span>
                         </td>
-                        <td class="px-4 py-3 whitespace-nowrap">
-                            <span id="concurrency-${index}" class="inline-flex items-center px-3 py-1 rounded-full text-sm font-bold bg-blue-100 text-blue-800">
+                        <td class="pv-td">
+                            <span id="concurrency-${index}" class="inline-flex items-center justify-center min-w-[3rem] px-2.5 py-0.5 rounded-md text-sm font-semibold pv-num" style="background:#eff6ff;color:#1d4ed8;">
                                 --
                             </span>
                         </td>
-                        <td class="px-4 py-3 whitespace-nowrap">
-                            <span id="requests-${index}" class="text-sm font-semibold text-gray-800">--</span>
+                        <td class="pv-td">
+                            <span id="requests-${index}" class="font-semibold pv-num" style="color:var(--pv-ink);">--</span>
                         </td>
-                        <td class="px-4 py-3 whitespace-nowrap">
-                            <span id="response-time-${index}" class="text-sm text-gray-700">-- ms</span>
+                        <td class="pv-td">
+                            <span id="response-time-${index}" class="pv-num" style="color:var(--pv-slate);">-- ms</span>
                         </td>
-                        <td class="px-4 py-3 whitespace-nowrap">
-                            <span id="failed-${index}" class="inline-flex items-center px-2 py-1 rounded text-xs font-semibold bg-green-100 text-green-800">
+                        <td class="pv-td">
+                            <span id="failed-${index}" class="inline-flex items-center justify-center min-w-[2rem] px-2 py-0.5 rounded-md text-xs font-semibold pv-num" style="background:#f0fdf4;color:#15803d;">
                                 --
                             </span>
                         </td>
@@ -495,7 +761,7 @@
             } else {
                 // 如果没有接口配置，显示一个提示行
                 const row = document.createElement('tr');
-                row.innerHTML = `                    <td colspan="6" class="px-4 py-8 text-center text-gray-500">
+                row.innerHTML = `                    <td colspan="6" class="pv-td text-center" style="color:var(--pv-muted);padding:2rem 1rem;">
                         <i class="fas fa-info-circle mr-2"></i>
                         请在上方配置要监控的接口，或直接查看总体统计数据
                     </td>
@@ -505,16 +771,16 @@
         }
 
         // 启动施压服务器监控
-        function startStressMonitor(ip, user, password) {
+        function startStressMonitor(ip, user, password, mode) {
             // 立即获取一次数据
-            fetchStressServerData(ip, user, password);
+            fetchStressServerData(ip, user, password, mode);
 
             // 设置定时器，每3秒更新一次
             if (stressMonitorTimer) {
                 clearInterval(stressMonitorTimer);
             }
             stressMonitorTimer = setInterval(() => {
-                fetchStressServerData(ip, user, password);
+                fetchStressServerData(ip, user, password, mode);
             }, 3000);
         }
 
@@ -527,7 +793,7 @@
         }
 
         // 获取施压服务器数据
-        async function fetchStressServerData(ip, user, password) {
+        async function fetchStressServerData(ip, user, password, mode) {
             try {
                 console.log('开始请求施压服务器数据:', {
                     ip: ip,
@@ -542,6 +808,7 @@
                         stress_server_ip: ip,
                         stress_server_user: user,
                         stress_server_password: password,
+                        collect_mode: mode || getCollectMode(),
                         api_list: apiConfigList
                     })
                 });
@@ -632,20 +899,39 @@
             }
         }
 
+        // 读取当前选中的采集模式
+        function getCollectMode() {
+            return document.querySelector('input[name="collectMode"]:checked').value;
+        }
+
         // 切换采集模式
         function toggleMode() {
-            const mode = document.querySelector('input[name="collectMode"]:checked').value;
+            const mode = getCollectMode();
             const remoteConfig = document.getElementById('remoteConfig');
+            const testModeHint = document.getElementById('testModeHint');
             const stressServerSection = document.getElementById('stressServerSection');
+            // 施压服务器的SSH填写区（模拟数据模式下不需要）
+            const stressSshFields = document.getElementById('stressSshFields');
+            const stressSshHint = document.getElementById('stressSshHint');
 
-            if (mode === 'remote') {
-                remoteConfig.classList.remove('hidden');
+            // 被监控服务器配置：只有远程SSH模式需要填
+            remoteConfig.classList.toggle('hidden', mode !== 'remote');
+            testModeHint.classList.toggle('hidden', mode !== 'test');
+
+            if (mode === 'test') {
+                // 模拟数据：施压统计照常展示，但不需要施压机SSH信息
                 stressServerSection.classList.remove('hidden');
+                stressSshFields.classList.add('hidden');
+                stressSshHint.classList.add('hidden');
+                checkStressServerMonitor();
+            } else if (mode === 'remote') {
+                stressServerSection.classList.remove('hidden');
+                stressSshFields.classList.remove('hidden');
+                stressSshHint.classList.remove('hidden');
 
                 // 立即显示施压服务器表格
                 checkStressServerMonitor();
             } else {
-                remoteConfig.classList.add('hidden');
                 stressServerSection.classList.add('hidden');
 
                 // 清空施压服务器输入框
@@ -877,26 +1163,40 @@
 
 
 
-        // 更新图表可见性
+        // 更新指标卡与趋势图可见性：勾选即显示，无需先开始采集
         function updateChartVisibility() {
             const selectedTypes = Array.from(document.querySelectorAll('.data-type-checkbox:checked'))
                 .map(cb => cb.value);
 
+            const hasSelection = selectedTypes.length > 0;
+            document.getElementById('metricCards').classList.toggle('hidden', !hasSelection);
+            document.getElementById('chartsContainer').classList.toggle('hidden', !hasSelection);
+
+            document.querySelectorAll('.metric-card[data-metric]').forEach(card => {
+                card.style.display = selectedTypes.includes(card.dataset.metric) ? 'block' : 'none';
+            });
+
             document.querySelectorAll('.chart-wrapper').forEach(wrapper => {
-                const chartType = wrapper.dataset.chart;
-                if (selectedTypes.includes(chartType)) {
-                    wrapper.style.display = 'block';
-                } else {
-                    wrapper.style.display = 'none';
+                wrapper.style.display = selectedTypes.includes(wrapper.dataset.chart) ? 'block' : 'none';
+            });
+
+            // 卡片显示后再建图，保证画布能拿到真实尺寸
+            if (selectedTypes.some(type => !charts[type])) {
+                initializeCharts(selectedTypes);
+            }
+
+            selectedTypes.forEach(type => {
+                if (charts[type]) {
+                    charts[type].resize();
                 }
             });
         }
 
         // 开始采集
         async function startCollect() {
-            const mode = document.querySelector('input[name="collectMode"]:checked').value;
+            const mode = getCollectMode();
 
-            // 验证输入
+            // 只有远程SSH模式需要填写被监控服务器信息
             if (mode === 'remote') {
                 const ip = document.getElementById('serverIp').value.trim();
                 const user = document.getElementById('serverUser').value.trim();
@@ -920,10 +1220,14 @@
             try {
                 // 初始化配置
                 const configData = {
-                    data_type_list: dataTypes
+                    data_type_list: dataTypes,
+                    collect_mode: mode
                 };
 
-                if (mode === 'local') {
+                if (mode === 'test') {
+                    // 模拟数据模式：不连真实机器，也不需要地址与密码
+                    configData.service_ip = 'test';
+                } else if (mode === 'local') {
                     configData.service_ip = '127.0.0.1';
                 } else {
                     const ip = document.getElementById('serverIp').value.trim();
@@ -953,8 +1257,9 @@
                 const stressUser = document.getElementById('stressServerUser').value.trim();
                 const stressPassword = document.getElementById('stressServerPassword').value.trim();
 
-                if (stressIp && stressUser && stressPassword) {
-                    startStressMonitor(stressIp, stressUser, stressPassword);
+                // 模拟数据模式无需施压机SSH信息，接口配置好即可启动统计
+                if (mode === 'test' || (stressIp && stressUser && stressPassword)) {
+                    startStressMonitor(stressIp, stressUser, stressPassword, mode);
                 }
 
                 // 初始化图表
@@ -966,8 +1271,7 @@
                 document.getElementById('stopBtn').disabled = false;
                 document.getElementById('stopBtn').classList.remove('opacity-50', 'cursor-not-allowed');
                 document.getElementById('statusInfo').classList.remove('hidden');
-                document.getElementById('metricCards').classList.remove('hidden');
-                document.getElementById('chartsContainer').classList.remove('hidden');
+                setRunBadge('采集中', true);
 
                 // 开始定时采集
                 frameCount = 0;
@@ -1003,8 +1307,6 @@
                     charts[type] = initChart(config.id, config.label, config.color, config.yAxis);
                 }
             });
-
-            updateChartVisibility();
         }
 
         // 采集数据
@@ -1037,21 +1339,31 @@
             }
         }
 
+        // 百分比展示：保留3位有效数字（如 51.0408883789003 -> 51.0）
+        function formatPercent(value) {
+            const num = Number(value);
+            if (!isFinite(num)) return '--';
+            if (num === 0) return '0%';
+            const magnitude = Math.abs(num) >= 1 ? Math.floor(Math.log10(Math.abs(num))) + 1 : 0;
+            const decimals = Math.max(0, 3 - magnitude);
+            return num.toFixed(decimals) + '%';
+        }
+
         // 更新指标卡片
         function updateMetricCards(data) {
             if (data.cpu) {
-                document.getElementById('cpuValue').textContent = data.cpu.usage_percent.toFixed(1) + '%';
+                document.getElementById('cpuValue').textContent = formatPercent(data.cpu.usage_percent);
                 document.getElementById('cpuCores').textContent = data.cpu.cpu_count;
             }
 
             if (data.memory) {
-                document.getElementById('memValue').textContent = data.memory.usage_percent.toFixed(1) + '%';
+                document.getElementById('memValue').textContent = formatPercent(data.memory.usage_percent);
                 document.getElementById('memUsed').textContent = data.memory.used_mb.toFixed(0);
                 document.getElementById('memTotal').textContent = data.memory.total_mb.toFixed(0);
             }
 
             if (data.disk) {
-                document.getElementById('diskValue').textContent = data.disk.usage_percent + '%';
+                document.getElementById('diskValue').textContent = formatPercent(data.disk.usage_percent);
                 document.getElementById('diskUsed').textContent = data.disk.used_gb.toFixed(0);
                 document.getElementById('diskTotal').textContent = data.disk.total_gb.toFixed(0);
             }
@@ -1134,6 +1446,7 @@
             document.getElementById('stopBtn').disabled = true;
             document.getElementById('stopBtn').classList.add('opacity-50', 'cursor-not-allowed');
             document.getElementById('statusText').textContent = '已停止';
+            setRunBadge('已停止', false);
 
             // 调用checkStressServerMonitor来保持表格显示（如果已填写IP账号密码）
             checkStressServerMonitor();
@@ -1158,6 +1471,11 @@
             document.getElementById('diskValue').textContent = '--%';
             document.getElementById('netSent').textContent = '--';
             document.getElementById('netRecv').textContent = '--';
+
+            // 未在采集时，页头状态回到未开始
+            if (!isCollecting) {
+                setRunBadge('未开始', false);
+            }
         }
 
 
@@ -1173,20 +1491,8 @@
                 stressPasswordInput.addEventListener('input', checkStressServerMonitor);
             }
 
-            // 初始化：根据当前选中的模式显示/隐藏配置区域
-            const currentMode = document.querySelector('input[name="collectMode"]:checked').value;
-            const remoteConfig = document.getElementById('remoteConfig');
-            const stressServerSection = document.getElementById('stressServerSection');
-
-            if (currentMode === 'local') {
-                // 默认选中本机采集，隐藏所有服务器配置
-                remoteConfig.classList.add('hidden');
-                stressServerSection.classList.add('hidden');
-            } else {
-                // 如果默认是远程模式，显示配置区域
-                remoteConfig.classList.remove('hidden');
-                stressServerSection.classList.remove('hidden');
-            }
+            // 初始化：显隐逻辑统一交给 toggleMode，避免两处规则不一致
+            toggleMode();
 
             updateChartVisibility();
         });

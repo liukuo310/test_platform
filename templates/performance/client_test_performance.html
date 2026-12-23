@@ -23,9 +23,11 @@
             padding: 20px;
         }
 
-        .container {
-            max-width: 1400px;
-            margin: 0 auto;
+        /* 页面主容器：类名避开样式框架的同名工具类，宽度随屏幕铺满 */
+        .page-wrap {
+            width: 100%;
+            max-width: none;
+            margin: 0;
         }
 
         .header {
@@ -165,7 +167,8 @@
 
         .charts-container {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(600px, 1fr));
+            /* 大屏三列铺满，配合自适应容器横向排满 */
+            grid-template-columns: repeat(3, minmax(0, 1fr));
             gap: 25px;
         }
 
@@ -219,6 +222,13 @@
             50% { opacity: 0.5; }
         }
 
+        /* 中等宽度：三列太窄，降为两列 */
+        @media (max-width: 1400px) {
+            .charts-container {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
         @media (max-width: 768px) {
             .header h1 {
                 font-size: 1.8em;
@@ -245,7 +255,7 @@
 <body>
 <a href="/performance/client_performance_main" title="返回上一级" aria-label="返回上一级" class="fixed top-4 left-4 z-50 inline-flex items-center justify-center w-9 h-9 bg-white border border-gray-300 rounded-full shadow text-gray-700 hover:bg-gray-100" style="position:fixed;top:16px;left:16px;z-index:9999;text-decoration:none;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg></a>
 
-    <div class="container">
+    <div class="page-wrap">
         <div class="header">
             <h1>📱 移动端性能监控系统</h1>
             <p style="font-size: 1.1em; opacity: 0.9;">实时监测设备性能指标</p>
