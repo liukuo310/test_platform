@@ -1,5 +1,6 @@
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render
+from django.views.decorators.http import require_http_methods
 import json
 import time
 import random
@@ -24,19 +25,17 @@ def performance_view(request):
     return render(request, "performance/client_test_performance.html", context)
 
 
+@require_http_methods(['GET'])
 def performance_test_data(request):
     """获得测试数据（模拟数据接口）"""
-    if request.method == 'GET':
-        # test_mode = request.GET.get('mode', 'normal')
-        test_mode = 'test'
-        if test_mode == 'test':
-            data = generate_mock_data()
-        else:
-            data = get_real_device_data(request)
+    # test_mode = request.GET.get('mode', 'normal')
+    test_mode = 'test'
+    if test_mode == 'test':
+        data = generate_mock_data()
+    else:
+        data = get_real_device_data(request)
 
-        return JsonResponse(data)
-
-    return JsonResponse({'error': 'Invalid request method'}, status=405)
+    return JsonResponse(data)
 
 
 def generate_mock_data():

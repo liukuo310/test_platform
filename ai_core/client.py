@@ -41,12 +41,58 @@ def chat(messages, model_id=None, temperature=0.7, max_tokens=None):
         AIServiceError: 密钥未配置、网络异常、欠费、额度用尽等，message 可直接展示给用户
     """
     cfg = get_model_config(model_id)
+    choice = _post_chat(cfg, messages, temperature, max_tokens or AI_MAX_TOKENS)
+    # finish_reason=length 表示输出撞到长度上限被切断
+    truncated = choice.get("finish_reason") == "length"
+    return choice["message"]["content"], truncated
+
+
+def chat_with_tools(messages, tools, model_id=None, temperature=0.2,
+                    max_tokens=None, tool_choice="auto"):
+    """
+    带工具（function calling）的模型调用
+
+    把模型能做的动作声明成 tools 交给它，模型返回「想调用哪个工具、参数是什么」，
+    由调用方在本地执行。适合模型连续决策、本地执行的自动化场景（如网页用例执行）。
+
+    Args:
+        messages (list): 对话消息列表 [{role, content}]
+        tools (list): 工具声明，OpenAI function calling 格式
+        model_id (str): 前端选择的模型标识，未传或无效时回落默认模型
+        temperature (float): 采样温度，动作决策类用低值保证稳定
+        max_tokens (int): 单次输出 token 上限，默认 AI_MAX_TOKENS
+        tool_choice (str): 工具选择策略，默认 auto
+
+    Returns:
+        tuple: (模型返回的 message 字典, 是否因达到长度上限被截断)
+               message 里可能带 tool_calls:[{id, function:{name, arguments}}]，
+               arguments 是 JSON 字符串，由调用方解析后执行
+
+    Raises:
+        AIServiceError: 与 chat 一致，message 可直接展示给用户
+    """
+    cfg = get_model_config(model_id)
+    choice = _post_chat(cfg, messages, temperature, max_tokens or AI_MAX_TOKENS,
+                        extra={"tools": tools, "tool_choice": tool_choice})
+    truncated = choice.get("finish_reason") == "length"
+    message = choice.get("message")
+    if not isinstance(message, dict):
+        raise AIServiceError("模型服务返回内容异常，请重试或更换模型", 502)
+    return message, truncated
+
+
+def _post_chat(cfg, messages, temperature, tokens, extra=None):
+    """
+    发送一次 Chat Completions 请求，返回 choices[0]
+
+    网络异常、密钥缺失、欠费、额度用尽等统一在这里翻译成 AIServiceError，
+    chat 与 chat_with_tools 共用同一套处理，避免两份实现的报错口径漂移。
+    """
     api_key = cfg.get("api_key")
     if not api_key:
         raise AIServiceError(NO_API_KEY_HINT, 502)
 
     model = cfg["model"]
-    tokens = max_tokens or AI_MAX_TOKENS
 
     try:
         headers = {
@@ -59,6 +105,8 @@ def chat(messages, model_id=None, temperature=0.7, max_tokens=None):
             "temperature": temperature,
             "max_tokens": tokens
         }
+        if extra:
+            payload.update(extra)
 
         response = requests.post(
             cfg["api_url"],
@@ -72,8 +120,7 @@ def chat(messages, model_id=None, temperature=0.7, max_tokens=None):
         if response.status_code == 400 and "max_tokens" in (response.text or "").lower() \
                 and tokens != AI_MAX_TOKENS_FALLBACK:
             logger.warning(f"max_tokens={tokens} 被模型拒绝，降级到 {AI_MAX_TOKENS_FALLBACK} 重试")
-            return chat(messages, model_id=model_id, temperature=temperature,
-                        max_tokens=AI_MAX_TOKENS_FALLBACK)
+            return _post_chat(cfg, messages, temperature, AI_MAX_TOKENS_FALLBACK, extra)
 
         # 模型服务返回非 2xx：读取原始报错定位原因，只记日志，对外统一抛中文提示
         if response.status_code != 200:
@@ -85,10 +132,7 @@ def chat(messages, model_id=None, temperature=0.7, max_tokens=None):
             )
             raise AIServiceError(hint, http_status)
 
-        choice = response.json()["choices"][0]
-        # finish_reason=length 表示输出撞到长度上限被切断
-        truncated = choice.get("finish_reason") == "length"
-        return choice["message"]["content"], truncated
+        return response.json()["choices"][0]
 
     except AIServiceError:
         # 已翻译成用户可读的提示，直接上抛，不再套一层

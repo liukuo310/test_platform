@@ -12,7 +12,11 @@ from api_platform.models import Api, Case, ApiUsing, Task
 from plat.models import User
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.clickjacking import xframe_options_sameorigin
+from django.views.decorators.http import require_http_methods
 from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
+
+# 说明：本项目在 settings.py 里整体注释掉了 CsrfViewMiddleware，因此下面这些接口都用
+# @csrf_exempt 显式豁免；若日后启用 CSRF 中间件，需去掉豁免并让前端带上 X-CSRFToken 头。
 
 
 en_map = {
@@ -83,6 +87,7 @@ def ai_api_complete_view(request):
     return render(request, "api_platform/ai_api_complete.html", context={"ai_models": get_model_choices()})
 
 
+@require_http_methods(["POST"])
 def generate_api_case(request):
     """AI 生成接口用例预览（不入库）"""
     from ai_core import (AI_MODEL_CONFIG, DEFAULT_MODEL_ID, MAX_LOCAL_DOC_FILES, MAX_PR_URLS,
@@ -90,8 +95,6 @@ def generate_api_case(request):
     from ai_core.docs.local import as_local_doc_list
     from ai_core.docs.web import fetch_pr_diffs, fetch_requirement_docs
     from api_platform.ai_api_service import generate_api_cases
-    if request.method != "POST":
-        return JsonResponse({'message': '仅支持 POST 请求'}, status=405)
     try:
         data = json.loads(request.body)
         requirement_urls = [u.strip() for u in (data.get("requirement_urls") or []) if isinstance(u, str) and u.strip()]
@@ -157,10 +160,9 @@ def _has_scene_suffix(name):
     return '（' in name or '(' in name
 
 
+@require_http_methods(["POST"])
 def import_api_cases(request):
     """把确认后的 AI 接口用例导入用例库（Case + ApiUsing，建议接口自动登记）"""
-    if request.method != "POST":
-        return JsonResponse({'message': '仅支持 POST 请求'}, status=405)
     try:
         data = json.loads(request.body)
         cases = data.get("cases") or []
@@ -280,11 +282,9 @@ def import_api_cases(request):
         return JsonResponse({'message': f'导入失败: {str(e)}'}, status=500)
 
 
+@require_http_methods(["POST"])
 def create_suggested_api(request):
     """把 AI 建议的新接口登记到接口管理（AI 来源直接已发布，配套用例可立刻使用）"""
-    if request.method != "POST":
-        return JsonResponse({'message': '仅支持 POST 请求'}, status=405)
-
     def as_dict(val):
         if isinstance(val, dict):
             return val
@@ -366,13 +366,12 @@ def eval_case_options(request):
     }})
 
 
+@require_http_methods(["POST"])
 def evaluate_coverage(request):
     """评估所选接口测试用例对 PR 内代码变更的覆盖程度（AI 静态语义评估，不运行代码）"""
     from ai_core import AI_MODEL_CONFIG, DEFAULT_MODEL_ID, MAX_PR_URLS, pop_ai_error_status
     from ai_core.docs.web import fetch_pr_diffs
     from api_platform.coverage_eval_service import build_cases_text, evaluate_coverage as run_eval
-    if request.method != "POST":
-        return JsonResponse({'message': '仅支持 POST 请求'}, status=405)
     try:
         data = json.loads(request.body)
         if not request.session.get("user_count"):

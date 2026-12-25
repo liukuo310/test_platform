@@ -11,6 +11,7 @@ import zlib
 from html import unescape as _unescape_xml
 
 from django.http import JsonResponse
+from django.views.decorators.http import require_http_methods
 
 from ..config import (
     LOCAL_DOC_EXTENSIONS,
@@ -155,9 +156,6 @@ def _parse_uploaded_files(request):
     """
     解析前端选择的本地文件，返回正文文本供前端随生成请求提交
     """
-    if request.method != "POST":
-        return JsonResponse({"status": "failed", "message": "仅支持 POST 请求"}, status=405)
-
     files = request.FILES.getlist("files")
     if not files:
         return JsonResponse({"status": "failed", "message": "未选择文件"}, status=400)
@@ -222,6 +220,7 @@ def as_local_doc_list(value):
     return items
 
 
+@require_http_methods(["POST"])
 def parse_local_documents(request):
     """
     解析前端选择的本地需求文档，返回正文文本供前端随生成请求提交

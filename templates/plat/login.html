@@ -1,33 +1,388 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>登录界面</title>
-    <script src="/static/js/tailwindcss.js"></script>
+    <title>登录 - 测试平台</title>
     <link href="/static/fontawesome/6.7.2/css/all.min.css" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0f2540 0%, #17395f 50%, #1d4e89 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 32px 20px;
+            color: #1f2933;
+        }
+
+        a {
+            color: inherit;
+            text-decoration: none;
+        }
+
+        /* 登录面板：左介绍 + 右表单 */
+        .lg-shell {
+            width: 100%;
+            max-width: 900px;
+            display: grid;
+            grid-template-columns: 1fr 400px;
+            background: #ffffff;
+            border-radius: 14px;
+            overflow: hidden;
+            box-shadow: 0 24px 60px rgba(6, 20, 38, 0.38);
+        }
+
+        /* 左侧品牌区 */
+        .lg-intro {
+            padding: 42px 40px;
+            background: linear-gradient(160deg, #14304f 0%, #1b4372 100%);
+            color: #ffffff;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .lg-brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .lg-logo {
+            width: 40px;
+            height: 40px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.14);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 17px;
+        }
+
+        .lg-brand-name {
+            font-size: 18px;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+        }
+
+        .lg-brand-sub {
+            font-size: 12px;
+            opacity: 0.7;
+            margin-top: 4px;
+        }
+
+        .lg-headline {
+            font-size: 24px;
+            font-weight: 600;
+            line-height: 1.5;
+            margin-top: 44px;
+        }
+
+        .lg-desc {
+            font-size: 13px;
+            line-height: 1.85;
+            opacity: 0.76;
+            margin-top: 14px;
+        }
+
+        .lg-features {
+            list-style: none;
+            margin-top: 34px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .lg-features li {
+            display: flex;
+            align-items: flex-start;
+            gap: 11px;
+            font-size: 13px;
+            opacity: 0.9;
+        }
+
+        .lg-features li i {
+            width: 20px;
+            height: 20px;
+            flex: none;
+            border-radius: 5px;
+            background: rgba(255, 255, 255, 0.12);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 10px;
+            margin-top: 1px;
+        }
+
+        .lg-features strong {
+            font-weight: 600;
+        }
+
+        .lg-intro-foot {
+            margin-top: auto;
+            padding-top: 30px;
+            font-size: 12px;
+            opacity: 0.6;
+        }
+
+        /* 右侧表单区 */
+        .lg-form-side {
+            padding: 42px 40px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        .lg-form-side h1 {
+            font-size: 21px;
+            font-weight: 600;
+        }
+
+        .lg-form-tip {
+            font-size: 13px;
+            color: #8a94a6;
+            margin-top: 8px;
+            margin-bottom: 28px;
+        }
+
+        .lg-field {
+            margin-bottom: 18px;
+        }
+
+        .lg-field label {
+            display: block;
+            font-size: 13px;
+            font-weight: 500;
+            color: #4a5568;
+            margin-bottom: 7px;
+        }
+
+        .lg-input-wrap {
+            position: relative;
+        }
+
+        .lg-input-wrap .lg-icon {
+            position: absolute;
+            left: 13px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #a0aab8;
+            font-size: 14px;
+            pointer-events: none;
+        }
+
+        .lg-input {
+            width: 100%;
+            height: 42px;
+            padding: 0 40px 0 36px;
+            font-size: 14px;
+            font-family: inherit;
+            color: #1f2933;
+            background: #f7f9fc;
+            border: 1px solid #dfe5ed;
+            border-radius: 8px;
+            outline: none;
+            transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+        }
+
+        .lg-input::placeholder {
+            color: #a8b2c0;
+        }
+
+        .lg-input:focus {
+            background: #ffffff;
+            border-color: #2f6fd0;
+            box-shadow: 0 0 0 3px rgba(47, 111, 208, 0.12);
+        }
+
+        .lg-eye {
+            position: absolute;
+            right: 8px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 28px;
+            height: 28px;
+            border: none;
+            background: transparent;
+            color: #a0aab8;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+        }
+
+        .lg-eye:hover {
+            background: #f0f3f7;
+            color: #4a5568;
+        }
+
+        .lg-btn {
+            display: block;
+            width: 100%;
+            height: 42px;
+            line-height: 40px;
+            text-align: center;
+            border: 1px solid transparent;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 500;
+            font-family: inherit;
+            cursor: pointer;
+            transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+        }
+
+        .lg-btn-primary {
+            background: #2f6fd0;
+            color: #ffffff;
+            margin-top: 6px;
+        }
+
+        .lg-btn-primary:hover {
+            background: #2762bb;
+        }
+
+        .lg-btn-ghost {
+            background: #ffffff;
+            color: #4a5568;
+            border-color: #dfe5ed;
+            margin-top: 12px;
+        }
+
+        .lg-btn-ghost:hover {
+            background: #f7f9fc;
+            border-color: #c7d3e4;
+            color: #2f6fd0;
+        }
+
+        .lg-foot {
+            margin-top: 26px;
+            padding-top: 18px;
+            border-top: 1px solid #f0f3f7;
+            font-size: 12px;
+            line-height: 1.7;
+            color: #98a2b0;
+        }
+
+        .lg-foot i {
+            margin-right: 6px;
+            color: #b8c2d0;
+        }
+
+        @media (max-width: 900px) {
+            .lg-shell {
+                grid-template-columns: 1fr;
+                max-width: 440px;
+            }
+
+            .lg-intro {
+                padding: 30px 28px;
+            }
+
+            .lg-headline {
+                font-size: 20px;
+                margin-top: 26px;
+            }
+
+            .lg-features {
+                margin-top: 22px;
+            }
+
+            .lg-intro-foot {
+                padding-top: 22px;
+            }
+
+            .lg-form-side {
+                padding: 28px 28px 34px;
+            }
+        }
+    </style>
 </head>
-<body class="bg-gray-100 flex justify-center items-center min-h-screen">
-    <div class="bg-white p-8 rounded-lg shadow-md w-full max-w-md">
-        <h1 class="text-2xl font-bold text-center mb-6">登录界面</h1>
-        <form action="login/" method="post" id="loginform" name="loginform" class="space-y-4">
+<body>
+<div class="lg-shell">
+    <!-- 左侧：平台介绍 -->
+    <aside class="lg-intro">
+        <div class="lg-brand">
+            <span class="lg-logo"><i class="fa-solid fa-shield-halved"></i></span>
             <div>
-                <label for="count" class="block text-sm font-medium text-gray-700">账号</label>
-                <input name="count" id="count" type="text" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                <div class="lg-brand-name">测试平台</div>
+                <div class="lg-brand-sub">一体化测试工作台</div>
             </div>
-            <div>
-                <label for="password" class="block text-sm font-medium text-gray-700">密码</label>
-                <input name="password" id="password" type="password" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
-            </div>
-            <div>
-                <input type="submit" value="登录" class="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
-            </div>
-        </form>
-        <div class="mt-4 text-center">
-            <a href="register_view" class="text-blue-600 hover:text-blue-700">
-                <button class="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500">注册账号密码</button>
-            </a>
         </div>
-    </div>
+
+        <div class="lg-headline">登录后进入<br>测试能力中心</div>
+        <p class="lg-desc">用例、接口、性能与业务后台集中在一处，账号仅用于区分操作人，数据保存在本地演示环境中。</p>
+
+        <ul class="lg-features">
+            <li>
+                <i class="fa-solid fa-list-check"></i>
+                <span><strong>用例管理</strong>：按模块与标签分组，支持批量导入导出</span>
+            </li>
+            <li>
+                <i class="fa-solid fa-plug"></i>
+                <span><strong>接口测试</strong>：接口与用例联动，可创建持续集成任务</span>
+            </li>
+            <li>
+                <i class="fa-solid fa-chart-line"></i>
+                <span><strong>性能测试</strong>：服务端与移动端指标实时监控</span>
+            </li>
+        </ul>
+
+        <div class="lg-intro-foot">&copy; 个人自主学习项目</div>
+    </aside>
+
+    <!-- 右侧：登录表单 -->
+    <section class="lg-form-side">
+        <h1>登录</h1>
+        <p class="lg-form-tip">请输入账号和密码继续</p>
+
+        <form action="login/" method="post" id="loginform" name="loginform">
+            <div class="lg-field">
+                <label for="count">账号</label>
+                <div class="lg-input-wrap">
+                    <i class="fa-solid fa-user lg-icon"></i>
+                    <input name="count" id="count" type="text" class="lg-input" autocomplete="username"
+                           placeholder="请输入账号">
+                </div>
+            </div>
+
+            <div class="lg-field">
+                <label for="password">密码</label>
+                <div class="lg-input-wrap">
+                    <i class="fa-solid fa-lock lg-icon"></i>
+                    <input name="password" id="password" type="password" class="lg-input"
+                           autocomplete="current-password" placeholder="请输入密码">
+                    <button type="button" class="lg-eye" id="togglePwd" onclick="togglePassword()"
+                            title="显示或隐藏密码"><i class="fa-solid fa-eye"></i></button>
+                </div>
+            </div>
+
+            <input type="submit" value="登录" class="lg-btn lg-btn-primary">
+        </form>
+
+        <a class="lg-btn lg-btn-ghost" href="register_view">注册账号密码</a>
+
+        <div class="lg-foot">
+            <i class="fa-solid fa-circle-info"></i>本平台为个人学习与演示项目，登录后即可使用全部测试模块。
+        </div>
+    </section>
+</div>
+
+<script>
+    // 密码明文/密文切换
+    function togglePassword() {
+        var input = document.getElementById('password');
+        var icon = document.querySelector('#togglePwd i');
+        var show = input.type === 'password';
+        input.type = show ? 'text' : 'password';
+        icon.className = show ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye';
+    }
+</script>
 </body>
 </html>

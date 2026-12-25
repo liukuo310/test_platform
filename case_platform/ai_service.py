@@ -8,6 +8,7 @@ import json
 import logging
 
 from django.http import JsonResponse
+from django.views.decorators.http import require_http_methods
 from plat.models import User
 
 from ai_core import (
@@ -267,6 +268,7 @@ class AITestCaseGenerator:
             raise
 
 
+@require_http_methods(['POST'])
 def generate_test_case_view(request):
     """
     根据需求生成测试用例的视图接口
@@ -280,12 +282,6 @@ def generate_test_case_view(request):
         "pr_urls": ["PR 地址，可选，最多 5 个"]
     }
     """
-    if request.method != 'POST':
-        return JsonResponse({
-            'status': 'failed',
-            'message': '仅支持 POST 请求'
-        }, status=405)
-
     try:
         data = json.loads(request.body)
         requirement_text = (data.get('requirement_text') or '').strip()

@@ -6,6 +6,7 @@ import logging
 from django.http import JsonResponse
 from django.shortcuts import render
 from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_http_methods
 
 from ai_core import (
     AI_MODEL_CONFIG,
@@ -285,11 +286,12 @@ def case_coverage_eval_view(request):
                   context={"ai_models": get_model_choices(), "max_pr_urls": MAX_PR_URLS})
 
 
+# 本项目在 settings.py 里整体注释掉了 CsrfViewMiddleware，全站接口都用 csrf_exempt 豁免；
+# 若日后启用 CSRF 中间件，去掉这行并让前端带上 X-CSRFToken 头即可。
 @csrf_exempt
+@require_http_methods(["POST"])
 def evaluate_case_coverage(request):
     """接收上传的用例表格 + 前端/后端 PR 地址，评估用例对 PR 代码变更的覆盖程度"""
-    if request.method != "POST":
-        return JsonResponse({"message": "仅支持 POST 请求"}, status=405)
     try:
         upload = request.FILES.get("case_file")
         if not upload:
