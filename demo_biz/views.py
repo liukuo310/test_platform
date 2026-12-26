@@ -220,6 +220,13 @@ def user_update(request):
         return fail(40023, "手机号需为 11 位数字", 400)
     if "email" in fields and user.email and "@" not in user.email:
         return fail(40024, "邮箱格式不正确", 400)
+    # 手机号与邮箱在平台内唯一，占用他人标识直接拒绝
+    if "phone" in fields and user.phone:
+        if DemoUser.objects.exclude(id=user.id).filter(phone=user.phone).exists():
+            return fail(40903, "该手机号已被其他账号使用", 409)
+    if "email" in fields and user.email:
+        if DemoUser.objects.exclude(id=user.id).filter(email=user.email).exists():
+            return fail(40904, "该邮箱已被其他账号使用", 409)
     user.save(update_fields=fields + ["update_time"])
     return ok(user.to_dict(), "资料已更新")
 
