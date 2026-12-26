@@ -157,6 +157,15 @@ class LoginAPITest(BaseAPITestCase):
         resp = self.client.get("/demo_biz/api/user/profile/", HTTP_AUTHORIZATION=f"Bearer {self.user_token}")
         self.assert_code(resp, 0, "Bearer 令牌")
 
+    def test_api_token_206_登录次数超限挤掉最早令牌(self):
+        """同一账号最多保留 2 个有效令牌，第 3 次登录后最早那个被挤下线"""
+        t2 = self.login("test001", USER_PWD)
+        t3 = self.login("test001", USER_PWD)
+        self.assertEqual(self.api_get("/demo_biz/api/user/profile/", token=self.user_token).json()["code"],
+                         40103, "最早登录的令牌应已被挤下线")
+        self.assert_code(self.api_get("/demo_biz/api/user/profile/", token=t2), 0, "较新令牌仍可用")
+        self.assert_code(self.api_get("/demo_biz/api/user/profile/", token=t3), 0, "最新令牌仍可用")
+
 
 # ============================================================
 # 用户系统模块
