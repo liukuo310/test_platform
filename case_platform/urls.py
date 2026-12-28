@@ -1,6 +1,8 @@
 from django.urls import path
 from case_platform import views
 from case_platform import coverage_eval_service
+from case_platform import run_case_service
+from case_platform import web_case_service
 from ai_core.docs import local as local_docs
 
 urlpatterns = [
@@ -12,6 +14,11 @@ urlpatterns = [
 
     path('coverage_eval/', coverage_eval_service.case_coverage_eval_view, name='case_coverage_eval_view'),
     path('evaluate_case_coverage/', coverage_eval_service.evaluate_case_coverage, name='evaluate_case_coverage'),
+
+    path('run_case/', run_case_service.run_case_view, name='run_case_view'),
+    path('execute_case/', run_case_service.execute_case, name='execute_case'),
+    path('web_case_shot/<path:shot_name>', web_case_service.serve_screenshot,
+         name='web_case_shot'),
 
     path('create', views.create_test_case, name='create_test_case'),
     path('delete', views.delete_test_case, name='delete_test_case'),

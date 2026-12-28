@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>执行测试用例</title>
+    <script src="/static/js/tailwindcss.js"></script>
+    <link href="/static/fontawesome/6.7.2/css/all.min.css" rel="stylesheet">
+    <style>
+        body { font-family: "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif; }
+        .action-btn { transition: all .2s ease; }
+        .action-btn:hover { transform: translateY(-1px); }
+        .action-btn:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+        .field-input { width: 100%; border: 1px solid #e5e7eb; border-radius: .5rem; padding: .625rem .875rem; font-size: .875rem; background: #fff; outline: none; }
+        .field-input:focus { border-color: #a5b4fc; box-shadow: 0 0 0 3px rgba(99,102,241,.12); }
+        .pick-row { display: flex; align-items: flex-start; gap: .625rem; padding: .625rem .75rem; border-radius: .5rem; cursor: pointer; }
+        .pick-row:hover { background: #f8fafc; }
+        .pick-row.picked { background: #eef2ff; }
+        .pill { display: inline-flex; align-items: center; gap: .3rem; padding: .125rem .625rem; border-radius: 9999px; font-size: .75rem; font-weight: 600; }
+        .pill-pass { background: #dcfce7; color: #15803d; }
+        .pill-fail { background: #fee2e2; color: #b91c1c; }
+        .pill-skip { background: #f1f5f9; color: #64748b; }
+        .pill-info { background: #e0f2fe; color: #0369a1; }
+        .chip { display: inline-flex; align-items: center; gap: .375rem; padding: .25rem .625rem; background: #eef2ff; color: #4338ca; border-radius: 9999px; font-size: .75rem; }
+        .chip button { color: #818cf8; }
+        .drop-zone { border: 2px dashed #cbd5e1; border-radius: .75rem; padding: 1.5rem; text-align: center; cursor: pointer; transition: all .2s; background: #f8fafc; }
+        .drop-zone.has-file { border-color: #34d399; background: #ecfdf5; }
+        .case-card { border: 1px solid #e5e7eb; border-radius: .75rem; background: #fff; overflow: hidden; }
+        .case-card.head-pass { border-left: 4px solid #22c55e; }
+        .case-card.head-fail { border-left: 4px solid #ef4444; }
+        .case-card.head-skip { border-left: 4px solid #94a3b8; }
+        .step-table { width: 100%; border-collapse: collapse; font-size: .8125rem; }
+        .step-table th { background: #f8fafc; color: #64748b; font-weight: 600; text-align: left; padding: .5rem .75rem; border-bottom: 1px solid #e5e7eb; white-space: nowrap; }
+        .step-table td { padding: .625rem .75rem; border-bottom: 1px solid #f1f5f9; vertical-align: top; word-break: break-word; }
+        .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .75rem; word-break: break-all; }
+        .page-btn { border: 1px solid #e5e7eb; background: #fff; border-radius: .375rem; padding: .25rem .625rem; font-size: .75rem; color: #475569; }
+        .page-btn:disabled { color: #cbd5e1; cursor: not-allowed; }
+        .spin { animation: rc-spin 1s linear infinite; }
+        @keyframes rc-spin { to { transform: rotate(360deg); } }
+        .hide { display: none !important; }
+        /* 执行留证图 */
+        .shot-link { display: inline-flex; align-items: center; gap: .25rem; margin-left: .375rem; color: #4f46e5; font-size: .75rem; cursor: pointer; white-space: nowrap; }
+        .shot-link:hover { text-decoration: underline; }
+        .shot-box { background: #fff; border-radius: .875rem; width: 100%; max-width: 78rem; max-height: 92vh; overflow: auto; box-shadow: 0 20px 50px rgba(15, 23, 42, .28); }
+        .shot-image { display: block; width: 100%; height: auto; border-radius: .5rem; background: #fff; }
+        /* 用例名称可点击 + 详情弹窗 */
+        .case-name-link { cursor: pointer; transition: color .15s; }
+        .case-name-link:hover { color: #4f46e5; text-decoration: underline; }
+        .modal-mask { position: fixed; inset: 0; background: rgba(15, 23, 42, .55); z-index: 9990; display: flex; align-items: center; justify-content: center; padding: 1.5rem; }
+        .modal-box { background: #fff; border-radius: .875rem; width: 100%; max-width: 46rem; max-height: 86vh; overflow: auto; box-shadow: 0 20px 50px rgba(15, 23, 42, .28); }
+        .kv-table { width: 100%; border-collapse: collapse; font-size: .8125rem; table-layout: fixed; }
+        .kv-table th { width: 6.5rem; text-align: left; color: #94a3b8; font-weight: 500; padding: .5rem .5rem .5rem 0; vertical-align: top; white-space: nowrap; }
+        .kv-table td { padding: .5rem 0; color: #374151; vertical-align: top; word-break: break-word; border-bottom: 1px solid #f1f5f9; }
+        .kv-table tr:last-child td { border-bottom: none; }
+        .detail-step { background: #f8fafc; border: 1px solid #eef2f7; border-radius: .5rem; padding: .5rem .625rem; margin-bottom: .375rem; }
+        .detail-step .idx { color: #6366f1; font-weight: 600; margin-right: .375rem; }
+        .detail-step .exp { color: #0369a1; margin-top: .25rem; font-size: .75rem; }
+    </style>
+</head>
+
+<body class="bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 font-sans min-h-screen">
+<a href="/test_case/case_main/" title="返回上一级" aria-label="返回上一级" class="fixed top-4 left-4 z-50 inline-flex items-center justify-center w-9 h-9 bg-white border border-gray-300 rounded-full shadow text-gray-700 hover:bg-gray-100" style="position:fixed;top:16px;left:16px;z-index:9999;text-decoration:none;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg></a>
+
+<div class="mx-auto py-8 px-6" style="max-width:80rem;">
+
+    <!-- 页面标题 -->
+    <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-4">
+            <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 shadow-lg flex items-center justify-center">
+                <i class="fas fa-play text-white text-2xl"></i>
+            </div>
+            <div>
+                <h1 class="text-3xl font-bold text-gray-800 leading-tight">执行测试用例</h1>
+                <p class="text-gray-500 mt-1">上传用例或从现有用例中挑选，AI 用浏览器逐条操作页面并给出执行结果</p>
+            </div>
+        </div>
+        <div class="bg-white rounded-xl shadow-sm border border-gray-100 px-6 py-3 flex items-center gap-3">
+            <div class="w-10 h-10 rounded-lg bg-amber-50 flex items-center justify-center">
+                <i class="fas fa-list-check text-amber-600"></i>
+            </div>
+            <div>
+                <div class="text-xs text-gray-400">已选用例</div>
+                <div class="text-xl font-bold text-gray-800" id="picked_count">0</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 运行配置 -->
+    <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 mb-6">
+        <div class="flex items-center mb-5">
+            <div class="w-8 h-8 rounded-lg bg-amber-50 flex items-center justify-center mr-2.5">
+                <i class="fas fa-user-gear text-amber-600 text-sm"></i>
+            </div>
+            <h2 class="text-lg font-semibold text-gray-800">运行配置</h2>
+            <span class="ml-3 text-xs text-gray-400">AI 会用浏览器打开目标页面，按用例步骤逐条操作并判定结果</span>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1.5">被测系统地址</label>
+                <input type="text" id="base_url" class="field-input" value="{{ default_base_url }}">
+                <p class="text-xs text-gray-400 mt-1">用于把相对路径补全成完整地址</p>
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1.5">目标页面地址</label>
+                <input type="text" id="target_url" class="field-input" value="{{ default_target_url }}" placeholder="如 /test_plat/">
+                <p class="text-xs text-gray-400 mt-1">支持相对路径，浏览器会先打开这一页再执行用例</p>
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1.5">执行模型</label>
+                <select id="model_id" class="field-input">
+                    {% for m in ai_models %}
+                    <option value="{{ m.id }}">{{ m.label }}</option>
+                    {% endfor %}
+                </select>
+                <p class="text-xs text-gray-400 mt-1">每轮把页面快照交给模型现场决策，一轮最多两个操作，做完再判定一次结论，步骤越多消耗越多</p>
+            </div>
+        </div>
+        <div class="mt-4 text-xs text-gray-400">
+            <i class="fas fa-circle-info mr-1"></i>不需要填账号密码，请在用例步骤里写清楚如何登录；接口用例请到接口管理平台执行
+        </div>
+    </div>
+
+    <!-- 用例来源 -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+        <!-- 上传用例 -->
+        <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+            <div class="flex items-center mb-5">
+                <div class="w-8 h-8 rounded-lg bg-emerald-50 flex items-center justify-center mr-2.5">
+                    <i class="fas fa-file-arrow-up text-emerald-600 text-sm"></i>
+                </div>
+                <h2 class="text-lg font-semibold text-gray-800">上传测试用例</h2>
+            </div>
+            <div class="drop-zone" id="drop_zone">
+                <i class="fas fa-cloud-arrow-up text-3xl text-emerald-500 mb-2"></i>
+                <p class="text-sm text-gray-600" id="drop_text">点击选择或拖拽用例表格到此处</p>
+                <p class="text-xs text-gray-400 mt-1">支持 .xlsx，表头与「用例管理 - 导出」一致</p>
+            </div>
+            <input type="file" id="case_file" accept=".xlsx,.xlsm" class="hide">
+            <div class="mt-3 flex items-center justify-between">
+                <span class="text-xs text-gray-500" id="file_tip">尚未选择文件</span>
+                <button class="text-xs text-red-500 hover:text-red-600 hide" id="clear_file"><i class="fas fa-xmark mr-1"></i>移除</button>
+            </div>
+            <p class="text-xs text-gray-400 mt-3 leading-relaxed">接口执行要求步骤写明请求方式与接口路径（如 <span class="mono">POST /demo_biz/api/user/login/</span>）；写「在账号框输入…」「点击【登录】」这类自然语言步骤，请选上方的<b>网页自动化</b>方式。</p>
+        </div>
+
+        <!-- 现有用例 -->
+        <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+            <div class="flex items-center mb-5">
+                <div class="w-8 h-8 rounded-lg bg-indigo-50 flex items-center justify-center mr-2.5">
+                    <i class="fas fa-database text-indigo-600 text-sm"></i>
+                </div>
+                <h2 class="text-lg font-semibold text-gray-800">从现有用例中选择</h2>
+            </div>
+            <div class="grid grid-cols-2 gap-3 mb-3">
+                <select id="f_model" class="field-input"></select>
+                <select id="f_tag" class="field-input"></select>
+            </div>
+            <div class="flex gap-3 mb-3">
+                <input type="text" id="f_name" class="field-input" placeholder="按用例名称搜索">
+                <button id="btn_query" class="bg-white border border-indigo-200 text-indigo-600 hover:bg-indigo-50 px-4 rounded-lg text-sm action-btn font-medium whitespace-nowrap"><i class="fas fa-magnifying-glass mr-1"></i>查询</button>
+            </div>
+            <div class="border border-gray-100 rounded-lg max-h-72 overflow-auto" id="case_list">
+                <div class="p-6 text-center text-sm text-gray-400">加载中…</div>
+            </div>
+            <div class="flex items-center justify-between mt-3">
+                <label class="flex items-center gap-2 text-xs text-gray-600 cursor-pointer">
+                    <input type="checkbox" id="check_page" class="w-4 h-4 rounded border-gray-300">
+                    全选当页
+                </label>
+                <div class="flex items-center gap-2">
+                    <button class="page-btn" id="prev_page">上一页</button>
+                    <span class="text-xs text-gray-500" id="page_info">-</span>
+                    <button class="page-btn" id="next_page">下一页</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 已选用例 -->
+    <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 mb-6">
+        <div class="flex items-center mb-4">
+            <h2 class="text-lg font-semibold text-gray-800">本次将执行</h2>
+            <span class="ml-3 text-xs text-gray-400">上传与勾选同时存在时按并集执行，重复用例自动去重</span>
+            <button id="btn_run" class="ml-auto bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white py-2.5 px-6 rounded-lg flex items-center gap-2 action-btn shadow-md font-medium">
+                <i class="fas fa-play"></i> 开始执行
+            </button>
+        </div>
+        <div id="picked_area" class="flex flex-wrap gap-2">
+            <span class="text-sm text-gray-400">尚未选择任何用例</span>
+        </div>
+    </div>
+
+    <!-- 执行结果 -->
+    <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 hide" id="result_wrap">
+        <div class="flex flex-wrap items-center mb-5 gap-3">
+            <h2 class="text-lg font-semibold text-gray-800">执行结果</h2>
+            <span class="text-xs text-gray-400" id="run_note"></span>
+        </div>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6" id="stat_bar"></div>
+        <div class="space-y-4" id="case_results"></div>
+    </div>
+    <!-- 用例详情弹窗（点击用例名称打开） -->
+    <div class="modal-mask hide" id="case_modal">
+        <div class="modal-box">
+            <div class="flex items-center px-6 py-4 border-b border-gray-100 sticky top-0 bg-white rounded-t-[.875rem]">
+                <div class="w-8 h-8 rounded-lg bg-indigo-50 flex items-center justify-center mr-2.5">
+                    <i class="fas fa-circle-info text-indigo-600 text-sm"></i>
+                </div>
+                <h3 class="font-semibold text-gray-800 flex-1">用例详情</h3>
+                <button id="case_modal_close" class="w-8 h-8 rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-600">
+                    <i class="fas fa-xmark"></i>
+                </button>
+            </div>
+            <div class="px-6 py-5" id="case_modal_body">
+                <div class="p-6 text-center text-sm text-gray-400">加载中…</div>
+            </div>
+        </div>
+    </div>
+    <!-- 执行留证图预览（点击失败结果里的「留证」打开） -->
+    <div class="modal-mask hide shot-mask" id="shot_modal">
+        <div class="shot-box">
+            <div class="flex items-center px-5 py-3 border-b border-gray-100">
+                <div class="w-8 h-8 rounded-lg bg-red-50 flex items-center justify-center mr-2.5">
+                    <i class="fas fa-camera text-red-500 text-sm"></i>
+                </div>
+                <h3 class="font-semibold text-gray-800 flex-1 text-sm">执行留证截图</h3>
+                <button id="shot_modal_close" class="w-8 h-8 rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-600">
+                    <i class="fas fa-xmark"></i>
+                </button>
+            </div>
+            <div class="p-4 bg-slate-100">
+                <img id="shot_image" class="shot-image" alt="执行留证截图">
+            </div>
+            <div class="px-5 py-3 text-xs text-gray-500">
+                截图由执行过程自动采集，用于核对模型当时的页面状态；超过 3 天的留证图会自动清理。
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+(function () {
+    var selected = {};           // case_id -> name（库内用例）
+    var currentPage = 1, totalPages = 1, pageIds = [];
+    var fileInput = document.getElementById('case_file');
+    var dropZone = document.getElementById('drop_zone');
+
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+    }
+
+    function tip(msg, color) {
+        var el = document.getElementById('file_tip');
+        el.textContent = msg;
+        el.className = 'text-xs ' + (color || 'text-gray-500');
+    }
+
+    /* ---------------- 上传区 ---------------- */
+    dropZone.addEventListener('click', function () { fileInput.click(); });
+    dropZone.addEventListener('dragover', function (e) { e.preventDefault(); dropZone.classList.add('has-file'); });
+    dropZone.addEventListener('dragleave', function () { if (!fileInput.files.length) dropZone.classList.remove('has-file'); });
+    dropZone.addEventListener('drop', function (e) {
+        e.preventDefault();
+        if (e.dataTransfer.files && e.dataTransfer.files.length) {
+            fileInput.files = e.dataTransfer.files;
+            fileInput.dispatchEvent(new Event('change'));
+        }
+    });
+    fileInput.addEventListener('change', function () {
+        if (fileInput.files.length) {
+            dropZone.classList.add('has-file');
+            document.getElementById('drop_text').textContent = fileInput.files[0].name;
+            tip('已选择 1 个文件，执行时按「用例名称 / 操作步骤 / 断言」列解析', 'text-emerald-600');
+            document.getElementById('clear_file').classList.remove('hide');
+        } else {
+            resetFile();
+        }
+    });
+    document.getElementById('clear_file').addEventListener('click', function () {
+        fileInput.value = '';
+        resetFile();
+    });
+    function resetFile() {
+        dropZone.classList.remove('has-file');
+        document.getElementById('drop_text').textContent = '点击选择或拖拽用例表格到此处';
+        tip('尚未选择文件');
+        document.getElementById('clear_file').classList.add('hide');
+    }
+
+    /* ---------------- 筛选下拉 ---------------- */
+    function fillSelect(id, list, label) {
+        var sel = document.getElementById(id);
+        sel.innerHTML = '<option value="">' + label + '</option>' + (list || []).map(function (v) {
+            return '<option value="' + esc(v) + '">' + esc(v) + '</option>';
+        }).join('');
+    }
+    fetch('/test_case/filter_options')
+        .then(function (r) { return r.json(); })
+        .then(function (res) {
+            var d = (res && res.data) || {};
+            fillSelect('f_model', d.models, '全部模块');
+            fillSelect('f_tag', d.tags, '全部标签');
+        })
+        .catch(function () {
+            fillSelect('f_model', [], '全部模块');
+            fillSelect('f_tag', [], '全部标签');
+        });
+
+    /* ---------------- 现有用例列表 ---------------- */
+    function queryCases(page) {
+        var list = document.getElementById('case_list');
+        list.innerHTML = '<div class="p-6 text-center text-sm text-gray-400">加载中…</div>';
+        fetch('/test_case/get', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                page: page, page_size: 20,
+                name: document.getElementById('f_name').value.trim(),
+                case_model: document.getElementById('f_model').value,
+                case_tag: document.getElementById('f_tag').value
+            })
+        })
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+                if (!res || res.status !== 'success') {
+                    list.innerHTML = '<div class="p-6 text-center text-sm text-red-500">' + esc((res && res.message) || '查询失败') + '</div>';
+                    return;
+                }
+                var rows = res.data || [];
+                var pg = res.pagination || {};
+                currentPage = pg.current_page || page;
+                totalPages = pg.total_pages || 1;
+                pageIds = rows.map(function (r) { return String(r.case_id); });
+                document.getElementById('page_info').textContent = currentPage + ' / ' + (totalPages || 1) + '　共 ' + (pg.total_count || 0) + ' 条';
+                document.getElementById('prev_page').disabled = !pg.has_previous;
+                document.getElementById('next_page').disabled = !pg.has_next;
+                if (!rows.length) {
+                    list.innerHTML = '<div class="p-6 text-center text-sm text-gray-400">没有符合条件的用例</div>';
+                    syncPageCheck();
+                    return;
+                }
+                list.innerHTML = rows.map(function (r) {
+                    var id = String(r.case_id);
+                    return '<label class="pick-row' + (selected[id] ? ' picked' : '') + '" data-id="' + id + '">' +
+                        '<input type="checkbox" class="case-check w-4 h-4 mt-0.5 rounded border-gray-300" ' + (selected[id] ? 'checked' : '') + '>' +
+                        '<span class="flex-1">' +
+                        '<span class="block text-sm text-gray-800 case-name-link" data-id="' + id + '" title="点击查看用例全部信息">' + esc(r.name) + '</span>' +
+                        '<span class="block text-xs text-gray-400 mt-0.5">ID ' + id + ' · ' + esc(r.case_model || '未分类') +
+                        (r.case_tag ? ' · ' + esc(r.case_tag) : '') + '</span></span></label>';
+                }).join('');
+                list.querySelectorAll('.case-name-link').forEach(function (el) {
+                    el.addEventListener('click', function (e) {
+                        // 整行是 label，直接点名称会连带勾选该用例，这里只弹窗不动勾选状态
+                        e.preventDefault();
+                        e.stopPropagation();
+                        openDetail(el.getAttribute('data-id'));
+                    });
+                });
+                list.querySelectorAll('.case-check').forEach(function (cb) {
+                    cb.addEventListener('change', function () {
+                        var id = cb.closest('.pick-row').getAttribute('data-id');
+                        var name = cb.closest('.pick-row').querySelector('.text-sm').textContent;
+                        if (cb.checked) { selected[id] = name; cb.closest('.pick-row').classList.add('picked'); }
+                        else { delete selected[id]; cb.closest('.pick-row').classList.remove('picked'); }
+                        renderPicked();
+                        syncPageCheck();
+                    });
+                });
+                syncPageCheck();
+            })
+            .catch(function () {
+                list.innerHTML = '<div class="p-6 text-center text-sm text-red-500">查询请求失败，请重试</div>';
+            });
+    }
+
+    function syncPageCheck() {
+        var boxes = Array.prototype.slice.call(document.querySelectorAll('.case-check'));
+        var box = document.getElementById('check_page');
+        box.checked = boxes.length > 0 && boxes.every(function (b) { return b.checked; });
+    }
+
+    document.getElementById('btn_query').addEventListener('click', function () { queryCases(1); });
+    document.getElementById('f_name').addEventListener('keydown', function (e) { if (e.key === 'Enter') queryCases(1); });
+    document.getElementById('prev_page').addEventListener('click', function () { if (currentPage > 1) queryCases(currentPage - 1); });
+    document.getElementById('next_page').addEventListener('click', function () { if (currentPage < totalPages) queryCases(currentPage + 1); });
+    document.getElementById('check_page').addEventListener('change', function () {
+        var on = this.checked;
+        document.querySelectorAll('.case-check').forEach(function (cb) {
+            if (cb.checked === on) return;
+            cb.checked = on;
+            cb.dispatchEvent(new Event('change'));
+        });
+    });
+
+    /* ---------------- 用例详情弹窗 ---------------- */
+    var modal = document.getElementById('case_modal');
+    var modalBody = document.getElementById('case_modal_body');
+
+    function closeDetail() {
+        modal.classList.add('hide');
+    }
+
+    function detailRow(label, val) {
+        return '<tr><th>' + label + '</th><td>' + (val ? val : '<span class="text-gray-300">无</span>') + '</td></tr>';
+    }
+
+    function openDetail(id) {
+        modal.classList.remove('hide');
+        modalBody.innerHTML = '<div class="p-6 text-center text-sm text-gray-400">加载中…</div>';
+        fetch('/test_case/get', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ case_id: id })
+        })
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+                if (!res || res.status !== 'success' || !res.data) {
+                    modalBody.innerHTML = '<div class="p-6 text-center text-sm text-red-500">' +
+                        esc((res && res.message) || '用例详情读取失败') + '</div>';
+                    return;
+                }
+                var d = res.data;
+                var steps = d.case_steps;
+                var stepHtml = '';
+                if (Array.isArray(steps) && steps.length) {
+                    stepHtml = steps.map(function (s, i) {
+                        var one = s || {};
+                        var desc = one.step_description || one.action || one.step_text || one.description || one.text || '';
+                        var exp = one.expected_result || one.expected || one.assert || one.assert_result || '';
+                        return '<div class="detail-step"><span class="idx">' + esc(one.step_number || (i + 1)) + '</span>' +
+                            esc(desc) + (exp ? '<div class="exp">预期：' + esc(exp) + '</div>' : '') + '</div>';
+                    }).join('');
+                } else if (steps) {
+                    stepHtml = '<div class="mono">' + esc(JSON.stringify(steps)) + '</div>';
+                }
+                var status = '';
+                if (d.exec_status && typeof d.exec_status === 'object') status = d.exec_status.status || '';
+                else if (d.exec_status) status = String(d.exec_status);
+
+                // 按执行顺序排列：前置条件 → 操作步骤 → 断言规则 → 后置条件
+                var stepsCount = Array.isArray(steps) ? steps.length : 0;
+                modalBody.innerHTML = '<div class="text-lg font-semibold text-gray-800 mb-4">' + esc(d.name) + '</div>' +
+                    '<table class="kv-table">' +
+                    detailRow('用例ID', esc(d.case_id)) +
+                    detailRow('作者', esc(d.hoster_name)) +
+                    detailRow('模块', esc(d.case_model)) +
+                    detailRow('标签', esc(d.case_tag)) +
+                    detailRow('执行状态', esc(status)) +
+                    detailRow('用例说明', esc(d.annotation)) +
+                    detailRow('前置条件', esc(d.case_setup)) +
+                    '<tr><th>操作步骤</th><td>' +
+                    (stepHtml || '<span class="text-gray-300">无</span>') +
+                    '<div class="text-xs text-gray-400 mt-1">共 ' + stepsCount + ' 步</div></td></tr>' +
+                    detailRow('断言规则', esc(d.case_asserts)) +
+                    detailRow('后置条件', esc(d.case_teardown)) +
+                    detailRow('更新时间', esc(d.update_time)) +
+                    detailRow('更新人', esc(d.last_update_person)) +
+                    '</table>';
+            })
+            .catch(function () {
+                modalBody.innerHTML = '<div class="p-6 text-center text-sm text-red-500">详情请求失败，请重试</div>';
+            });
+    }
+
+    document.getElementById('case_modal_close').addEventListener('click', closeDetail);
+    modal.addEventListener('click', function (e) { if (e.target === modal) closeDetail(); });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !modal.classList.contains('hide')) closeDetail();
+    });
+
+    /* ---------------- 已选清单 ---------------- */
+    function renderPicked() {
+        var ids = Object.keys(selected);
+        var hasFile = !!fileInput.files.length;
+        var count = ids.length + (hasFile ? 1 : 0);
+        document.getElementById('picked_count').textContent = ids.length + (hasFile ? ' +' : '');
+        var area = document.getElementById('picked_area');
+        var html = '';
+        if (hasFile) {
+            html += '<span class="chip"><i class="fas fa-file-excel text-emerald-600"></i>' + esc(fileInput.files[0].name) + '</span>';
+        }
+        html += ids.map(function (id) {
+            return '<span class="chip"><i class="fas fa-list-check text-indigo-500"></i>#' + id + ' ' + esc(selected[id].slice(0, 20)) +
+                '<button data-id="' + id + '" title="移除"><i class="fas fa-xmark"></i></button></span>';
+        }).join('');
+        area.innerHTML = html || '<span class="text-sm text-gray-400">尚未选择任何用例</span>';
+        area.querySelectorAll('button[data-id]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                delete selected[btn.getAttribute('data-id')];
+                renderPicked();
+                queryCases(currentPage);
+            });
+        });
+        document.getElementById('btn_run').disabled = count === 0;
+    }
+    fileInput.addEventListener('change', renderPicked);
+    document.getElementById('clear_file').addEventListener('click', renderPicked);
+
+    /* ---------------- 执行 ---------------- */
+    var shotModal = document.getElementById('shot_modal');
+    var shotImage = document.getElementById('shot_image');
+
+    function shotLink(url) {
+        return '<span class="shot-link" data-shot="' + esc(url) + '">' +
+            '<i class="fas fa-camera"></i>查看截图</span>';
+    }
+
+    function showShot(url) {
+        if (!url) return;
+        shotImage.src = url;
+        shotModal.classList.remove('hide');
+    }
+
+    function closeShot() {
+        shotModal.classList.add('hide');
+        shotImage.removeAttribute('src');
+    }
+
+    document.getElementById('shot_modal_close').addEventListener('click', closeShot);
+    shotModal.addEventListener('click', function (e) { if (e.target === shotModal) closeShot(); });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !shotModal.classList.contains('hide')) closeShot();
+    });
+    // 结果区是 innerHTML 动态生成的，用事件委托接单，避免每次渲染重新绑
+    document.getElementById('case_results').addEventListener('click', function (e) {
+        var link = e.target.closest ? e.target.closest('.shot-link') : null;
+        if (link) showShot(link.getAttribute('data-shot'));
+    });
+    shotImage.addEventListener('error', function () {
+        alert('这张留证截图已经不在了，可能超过 3 天被自动清理了');
+        closeShot();
+    });
+
+    function statCard(label, value, color, icon) {
+        return '<div class="border border-gray-100 rounded-xl p-4 flex items-center gap-3">' +
+            '<div class="w-9 h-9 rounded-lg ' + color + ' flex items-center justify-center"><i class="fas ' + icon + '"></i></div>' +
+            '<div><div class="text-xs text-gray-400">' + label + '</div>' +
+            '<div class="text-xl font-bold text-gray-800">' + value + '</div></div></div>';
+    }
+
+    function stepRow(s) {
+        var state;
+        if (s.passed === true) state = '<span class="pill pill-pass"><i class="fas fa-check"></i>通过</span>';
+        else if (s.passed === false) state = '<span class="pill pill-fail"><i class="fas fa-xmark"></i>失败</span>';
+        else state = '<span class="pill pill-skip"><i class="fas fa-ban"></i>未执行</span>';
+        var req = '<span class="pill pill-info">' + esc(s.action || '-') + '</span>' +
+            '<div class="text-xs text-gray-600 mt-1">' + esc(s.text || '') + '</div>' +
+            (s.target ? '<div class="text-xs text-gray-400 mt-1 mono">' + esc(s.target) + '</div>' : '');
+        var wnote = s.error ? '<span class="text-xs text-red-500">' + esc(s.error) + '</span>'
+            : '<span class="text-xs text-gray-600">' + esc(s.assert_result || '') + '</span>';
+        var shot = s.screenshot ? shotLink(s.screenshot) : '';
+        return '<tr><td class="text-gray-400">' + s.step + '</td><td>' + req + '</td>' +
+            '<td class="mono">' + (s.duration_ms ? s.duration_ms + ' ms' : '-') + '</td>' +
+            '<td>' + state + '</td><td>' + wnote + '</td><td>' + shot + '</td></tr>';
+    }
+
+    function renderResult(data) {
+        var stat = data.stat || {};
+        document.getElementById('stat_bar').innerHTML =
+            statCard('用例总数', stat.total || 0, 'bg-indigo-50 text-indigo-600', 'fa-layer-group') +
+            statCard('通过', stat.passed || 0, 'bg-emerald-50 text-emerald-600', 'fa-circle-check') +
+            statCard('失败', stat.failed || 0, 'bg-red-50 text-red-600', 'fa-circle-xmark') +
+            statCard('未执行/无从验证', stat.skipped || 0, 'bg-slate-100 text-slate-500', 'fa-circle-question');
+        document.getElementById('run_note').textContent = data.login_note || '';
+
+        var head = '<tr><th>#</th><th>操作</th><th>耗时</th><th>结果</th><th>判定说明</th><th>留证</th></tr>';
+
+        document.getElementById('case_results').innerHTML = (data.cases || []).map(function (c) {
+            var cls = c.passed === true ? 'head-pass' : (c.passed === false ? 'head-fail' : 'head-skip');
+            var pill = c.passed === true ? '<span class="pill pill-pass"><i class="fas fa-check"></i>通过</span>'
+                : (c.passed === false ? '<span class="pill pill-fail"><i class="fas fa-xmark"></i>失败</span>'
+                    : (c.executed === false
+                        ? '<span class="pill pill-skip"><i class="fas fa-ban"></i>未执行</span>'
+                        : '<span class="pill pill-skip"><i class="fas fa-magnifying-glass"></i>无从验证</span>'));
+            var steps = (c.steps || []).length
+                ? '<table class="step-table"><thead>' + head + '</thead><tbody>' +
+                c.steps.map(stepRow).join('') + '</tbody></table>'
+                : '<div class="p-4 text-sm text-gray-400">' + esc(c.summary || '无步骤') + '</div>';
+            return '<div class="case-card ' + cls + '">' +
+                '<div class="flex flex-wrap items-center gap-3 px-4 py-3 bg-slate-50">' +
+                pill +
+                '<span class="font-medium text-gray-800">' + esc(c.name) + '</span>' +
+                '<span class="pill pill-info">' + esc(c.model) + '</span>' +
+                '<span class="text-xs text-gray-400">' + esc(c.source) + (c.case_id ? ' · ID ' + esc(c.case_id) : '') + '</span>' +
+                '<span class="ml-auto text-xs text-gray-500">' + esc(c.summary || '') +
+                (c.duration_ms ? ' · ' + c.duration_ms + ' ms' : '') +
+                (c.screenshot ? shotLink(c.screenshot) : '') + '</span></div>' + steps + '</div>';
+        }).join('');
+        document.getElementById('result_wrap').classList.remove('hide');
+        document.getElementById('result_wrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    document.getElementById('btn_run').addEventListener('click', function () {
+        var btn = this;
+        if (!confirm('网页自动化会通过 Playwright 驱动浏览器真实操作页面，每轮把页面快照交给模型现场决策，一轮最多两个操作，最后再叠加一次结论判定；每条用例最多 15 轮决策 + 1 次判定。确认执行？')) {
+            return;
+        }
+        var fd = new FormData();
+        fd.append('case_ids', JSON.stringify(Object.keys(selected)));
+        if (fileInput.files.length) fd.append('case_file', fileInput.files[0]);
+        fd.append('base_url', document.getElementById('base_url').value.trim());
+        fd.append('target_url', document.getElementById('target_url').value.trim());
+        fd.append('model_id', document.getElementById('model_id').value);
+
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-circle-notch spin"></i> 执行中…';
+        fetch('/test_case/execute_case/', { method: 'POST', body: fd })
+            .then(function (r) {
+                return r.text().then(function (txt) {
+                    var j = null;
+                    try { j = JSON.parse(txt); } catch (e) { /* 非 JSON 响应，走下面的状态码兜底 */ }
+                    return { ok: r.ok, status: r.status, j: j };
+                });
+            })
+            .then(function (out) {
+                if (!out.ok || !out.j || out.j.status !== 'success') {
+                    var msg = (out.j && out.j.message) || (out.status === 405 ? '请求方式不被支持，请刷新页面重试'
+                        : out.status >= 500 ? '服务端执行出错，请查看服务端日志' : '执行失败，请重试');
+                    alert(msg);
+                    return;
+                }
+                renderResult(out.j.data || {});
+            })
+            .catch(function () { alert('执行请求失败，请检查网络或服务是否在运行'); })
+            .finally(function () {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-play"></i> 开始执行';
+            });
+    });
+
+    renderPicked();
+    queryCases(1);
+})();
+</script>
+
+</body>
+
+</html>

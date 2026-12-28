@@ -18,6 +18,9 @@ class AIServiceError(Exception):
 
     def __init__(self, message, http_status=502):
         super().__init__(message)
+        # 同时挂成属性：调用方既可以用 str(exc) 也可以直接取 exc.message，
+        # 只靠基类的 args 会让 exc.message 在异常兜底分支里再抛一次 AttributeError
+        self.message = message
         self.http_status = http_status
 
 

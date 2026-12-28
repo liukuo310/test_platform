@@ -3,47 +3,383 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>平台首页</title>
-    <script src="/static/js/tailwindcss.js"></script>
+    <title>测试平台</title>
     <link href="/static/fontawesome/6.7.2/css/all.min.css" rel="stylesheet">
-</head>
-<body class="bg-gray-100 font-sans">
-<a href="/test_plat/" title="返回上一级" aria-label="返回上一级" class="fixed top-4 left-4 z-50 inline-flex items-center justify-center w-9 h-9 bg-white border border-gray-300 rounded-full shadow text-gray-700 hover:bg-gray-100" style="position:fixed;top:16px;left:16px;z-index:9999;text-decoration:none;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg></a>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
 
-    <header class="bg-blue-600 text-white py-6">
-        <div class="container mx-auto text-center">
-            <h1 class="text-4xl font-bold">测试平台主页</h1>
-            <p class="mt-2">提供全面的测试解决方案</p>
+        body {
+            font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", Tahoma, Geneva, Verdana, sans-serif;
+            background: #f5f7fa;
+            color: #1f2933;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        a {
+            text-decoration: none;
+            color: inherit;
+        }
+
+        /* 返回上一级 */
+        .hp-back {
+            position: fixed;
+            top: 18px;
+            left: 18px;
+            z-index: 9999;
+            width: 34px;
+            height: 34px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(255, 255, 255, 0.14);
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            border-radius: 8px;
+            color: #ffffff;
+            transition: background 0.2s ease;
+        }
+
+        .hp-back:hover {
+            background: rgba(255, 255, 255, 0.26);
+        }
+
+        /* 顶部品牌栏 */
+        .hp-top {
+            background: linear-gradient(120deg, #0f2540 0%, #17395f 55%, #1d4e89 100%);
+            color: #ffffff;
+            padding: 24px 40px 24px 70px;
+        }
+
+        .hp-top-inner {
+            width: 100%;
+            max-width: 1440px;
+            margin: 0 auto;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 24px;
+        }
+
+        .hp-brand {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .hp-logo {
+            width: 42px;
+            height: 42px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.14);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+        }
+
+        .hp-brand-name {
+            font-size: 19px;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+        }
+
+        .hp-brand-sub {
+            font-size: 13px;
+            opacity: 0.72;
+            margin-top: 5px;
+        }
+
+        .hp-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            font-size: 12px;
+            padding: 6px 12px;
+            border-radius: 6px;
+            background: rgba(255, 255, 255, 0.12);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+        }
+
+        /* 主体 */
+        .hp-main {
+            flex: 1;
+            width: 100%;
+            max-width: 1440px;
+            margin: 0 auto;
+            padding: 34px 40px 40px;
+        }
+
+        .hp-section-head {
+            display: flex;
+            align-items: flex-end;
+            justify-content: space-between;
+            gap: 20px;
+            border-bottom: 1px solid #e4e9f0;
+            padding-bottom: 14px;
+            margin-bottom: 24px;
+        }
+
+        .hp-section-head h2 {
+            font-size: 18px;
+            font-weight: 600;
+        }
+
+        .hp-section-head p {
+            font-size: 13px;
+            color: #8a94a6;
+            margin-top: 6px;
+        }
+
+        .hp-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 20px;
+        }
+
+        .hp-card {
+            display: flex;
+            flex-direction: column;
+            background: #ffffff;
+            border: 1px solid #e8ecf2;
+            border-radius: 12px;
+            padding: 24px;
+            transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+        }
+
+        .hp-card:hover {
+            transform: translateY(-3px);
+            border-color: #cfdcef;
+            box-shadow: 0 10px 26px rgba(15, 37, 64, 0.10);
+        }
+
+        .hp-tile {
+            width: 42px;
+            height: 42px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 17px;
+            margin-bottom: 18px;
+        }
+
+        .hp-tile-blue {
+            background: #eaf1ff;
+            color: #2f6fd0;
+        }
+
+        .hp-tile-cyan {
+            background: #e6f6f8;
+            color: #1f8fa3;
+        }
+
+        .hp-tile-violet {
+            background: #f0eefe;
+            color: #6a5ad0;
+        }
+
+        .hp-tile-amber {
+            background: #fdf3e3;
+            color: #b8791c;
+        }
+
+        .hp-card h3 {
+            font-size: 15px;
+            font-weight: 600;
+        }
+
+        .hp-card p {
+            font-size: 13px;
+            color: #7b8797;
+            line-height: 1.7;
+            margin-top: 8px;
+            flex: 1;
+        }
+
+        .hp-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 16px;
+        }
+
+        .hp-tag {
+            font-size: 12px;
+            color: #64748b;
+            background: #f4f6f9;
+            border: 1px solid #e8ecf2;
+            border-radius: 4px;
+            padding: 3px 8px;
+        }
+
+        .hp-enter {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-top: 18px;
+            padding-top: 14px;
+            border-top: 1px solid #f0f3f7;
+            font-size: 13px;
+            color: #2f6fd0;
+        }
+
+        .hp-enter i {
+            transition: transform 0.2s ease;
+        }
+
+        .hp-card:hover .hp-enter i {
+            transform: translateX(4px);
+        }
+
+        /* 说明条 */
+        .hp-note {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            background: #ffffff;
+            border: 1px solid #e8ecf2;
+            border-radius: 10px;
+            padding: 16px 20px;
+            margin-top: 28px;
+            font-size: 13px;
+            color: #7b8797;
+            line-height: 1.7;
+        }
+
+        .hp-note i {
+            color: #2f6fd0;
+            margin-top: 3px;
+        }
+
+        .hp-footer {
+            background: #ffffff;
+            border-top: 1px solid #e8ecf2;
+            padding: 18px 40px;
+            text-align: center;
+            font-size: 13px;
+            color: #8a94a6;
+        }
+
+        @media (max-width: 1200px) {
+            .hp-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
+        @media (max-width: 768px) {
+            .hp-top {
+                padding: 20px 20px 20px 60px;
+            }
+
+            .hp-top-inner {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 14px;
+            }
+
+            .hp-main {
+                padding: 26px 20px 32px;
+            }
+
+            .hp-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .hp-section-head {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+        }
+    </style>
+</head>
+<body>
+<a href="/test_plat/" title="返回上一级" aria-label="返回上一级" class="hp-back"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg></a>
+
+<header class="hp-top">
+    <div class="hp-top-inner">
+        <div class="hp-brand">
+            <span class="hp-logo"><i class="fa-solid fa-shield-halved"></i></span>
+            <div>
+                <div class="hp-brand-name">测试平台</div>
+                <div class="hp-brand-sub">用例 · 接口 · 性能 · 业务后台 一体化测试工作台</div>
+            </div>
         </div>
-    </header>
-    <main class="container mx-auto py-8">
-        <div id="select_list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            <a href="/test_case/case_main" class="bg-white p-6 rounded-lg shadow-md hover:shadow-lg transform hover:scale-105 transition duration-300">
-                <i class="fa-solid fa-list-check text-3xl text-blue-600 mb-4"></i>
-                <h2 class="text-xl font-bold text-gray-800">用例管理平台</h2>
-                <p class="mt-2 text-gray-600">高效管理测试用例，提升测试效率。</p>
-            </a>
-            <a href="/api_platform/api_main_view" class="bg-white p-6 rounded-lg shadow-md hover:shadow-lg transform hover:scale-105 transition duration-300">
-                <i class="fa-solid fa-plug text-3xl text-blue-600 mb-4"></i>
-                <h2 class="text-xl font-bold text-gray-800">接口测试平台</h2>
-                <p class="mt-2 text-gray-600">专业的接口测试工具，保障接口质量。</p>
-            </a>
-            <a href="/performance/performance_main" class="bg-white p-6 rounded-lg shadow-md hover:shadow-lg transform hover:scale-105 transition duration-300">
-                <i class="fa-solid fa-chart-line text-3xl text-blue-600 mb-4"></i>
-                <h2 class="text-xl font-bold text-gray-800">性能测试平台</h2>
-                <p class="mt-2 text-gray-600">精准评估系统性能，优化系统体验。</p>
-            </a>
-            <a href="/feature_platform/feature_platform_main/" class="bg-white p-6 rounded-lg shadow-md hover:shadow-lg transform hover:scale-105 transition duration-300">
-                <i class="fa-solid fa-briefcase text-3xl text-green-600 mb-4"></i>
-                <h2 class="text-xl font-bold text-gray-800">业务功能后台</h2>
-                <p class="mt-2 text-gray-600">业务功能管理与配置中心。</p>
-            </a>
+        <div>
+            <span class="hp-chip"><i class="fa-solid fa-server"></i>本地演示环境</span>
         </div>
-    </main>
-    <footer class="bg-gray-200 py-4 mt-8">
-        <div class="container mx-auto text-center text-gray-600">
-            <p>&copy; 个人自主学习项目</p>
+    </div>
+</header>
+
+<main class="hp-main">
+    <div class="hp-section-head">
+        <div>
+            <h2>测试能力中心</h2>
+            <p>选择一个模块开始你的测试工作</p>
         </div>
-    </footer>
+    </div>
+
+    <div id="select_list" class="hp-grid">
+        <a href="/test_case/case_main" class="hp-card">
+            <span class="hp-tile hp-tile-blue"><i class="fa-solid fa-list-check"></i></span>
+            <h3>用例管理平台</h3>
+            <p>统一维护功能用例，支持按模块与标签分组、批量导入和结果导出。</p>
+            <div class="hp-tags">
+                <span class="hp-tag">功能用例</span>
+                <span class="hp-tag">批量导入</span>
+                <span class="hp-tag">导出表格</span>
+            </div>
+            <div class="hp-enter">进入模块 <i class="fa-solid fa-arrow-right"></i></div>
+        </a>
+
+        <a href="/api_platform/api_main_view" class="hp-card">
+            <span class="hp-tile hp-tile-cyan"><i class="fa-solid fa-plug"></i></span>
+            <h3>接口测试平台</h3>
+            <p>接口与用例联动管理，用例约定入参、接口保持通用，支持持续集成任务。</p>
+            <div class="hp-tags">
+                <span class="hp-tag">接口用例</span>
+                <span class="hp-tag">AI 生成</span>
+                <span class="hp-tag">持续集成</span>
+            </div>
+            <div class="hp-enter">进入模块 <i class="fa-solid fa-arrow-right"></i></div>
+        </a>
+
+        <a href="/performance/performance_main" class="hp-card">
+            <span class="hp-tile hp-tile-violet"><i class="fa-solid fa-chart-line"></i></span>
+            <h3>性能测试平台</h3>
+            <p>服务端与移动端指标实时监控，可联动施压侧接口统计评估系统表现。</p>
+            <div class="hp-tags">
+                <span class="hp-tag">服务端采集</span>
+                <span class="hp-tag">移动端</span>
+                <span class="hp-tag">实时监控</span>
+            </div>
+            <div class="hp-enter">进入模块 <i class="fa-solid fa-arrow-right"></i></div>
+        </a>
+
+        <a href="/feature_platform/feature_platform_main/" class="hp-card">
+            <span class="hp-tile hp-tile-amber"><i class="fa-solid fa-briefcase"></i></span>
+            <h3>业务功能后台</h3>
+            <p>业务表与缓存配置演示，附带变更助手辅助确认改动范围。</p>
+            <div class="hp-tags">
+                <span class="hp-tag">业务配置</span>
+                <span class="hp-tag">变更助手</span>
+            </div>
+            <div class="hp-enter">进入模块 <i class="fa-solid fa-arrow-right"></i></div>
+        </a>
+    </div>
+
+    <div class="hp-note">
+        <i class="fa-solid fa-circle-info"></i>
+        <span>本平台为个人学习与演示项目，用例、接口与性能数据均保存在本地环境，变更助手给出的调整建议仅作演示、不会真实改库。</span>
+    </div>
+</main>
+
+<footer class="hp-footer">
+    &copy; 个人自主学习项目
+</footer>
 </body>
 </html>

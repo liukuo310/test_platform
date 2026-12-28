@@ -15,6 +15,9 @@ from django.views.decorators.http import require_http_methods
 from demo_biz import services
 from demo_biz.models import DemoUser, Order, Payment, Product, Wallet, WalletFlow, Withdraw
 
+# 说明：本项目在 settings.py 里整体注释掉了 CsrfViewMiddleware，因此下面这些接口都用
+# @csrf_exempt 显式豁免；若日后启用 CSRF 中间件，需去掉豁免并让前端带上 X-CSRFToken 头。
+
 DEFAULT_PAGE_SIZE = 10
 MAX_PAGE_SIZE = 100
 
