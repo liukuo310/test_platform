@@ -132,3 +132,6 @@ plat/migrations/
 api_platform/migrations/
 case_platform/migrations/
 mianshi.py
+
+# 网页用例执行失败留证截图（本机临时产物，超 3 天自动清理）
+media/web_case_shots/

@@ -39,6 +39,11 @@
         .spin { animation: rc-spin 1s linear infinite; }
         @keyframes rc-spin { to { transform: rotate(360deg); } }
         .hide { display: none !important; }
+        /* 执行留证图 */
+        .shot-link { display: inline-flex; align-items: center; gap: .25rem; margin-left: .375rem; color: #4f46e5; font-size: .75rem; cursor: pointer; white-space: nowrap; }
+        .shot-link:hover { text-decoration: underline; }
+        .shot-box { background: #fff; border-radius: .875rem; width: 100%; max-width: 78rem; max-height: 92vh; overflow: auto; box-shadow: 0 20px 50px rgba(15, 23, 42, .28); }
+        .shot-image { display: block; width: 100%; height: auto; border-radius: .5rem; background: #fff; }
         /* 用例名称可点击 + 详情弹窗 */
         .case-name-link { cursor: pointer; transition: color .15s; }
         .case-name-link:hover { color: #4f46e5; text-decoration: underline; }
@@ -108,7 +113,7 @@
                     <option value="{{ m.id }}">{{ m.label }}</option>
                     {% endfor %}
                 </select>
-                <p class="text-xs text-gray-400 mt-1">每轮把当前页面交给模型现场决策操作，一次可连做几个操作，再判定一次结论，步骤越多消耗越多</p>
+                <p class="text-xs text-gray-400 mt-1">每轮把页面快照交给模型现场决策，一轮最多两个操作，做完再判定一次结论，步骤越多消耗越多</p>
             </div>
         </div>
         <div class="mt-4 text-xs text-gray-400">
@@ -209,6 +214,26 @@
             </div>
             <div class="px-6 py-5" id="case_modal_body">
                 <div class="p-6 text-center text-sm text-gray-400">加载中…</div>
+            </div>
+        </div>
+    </div>
+    <!-- 执行留证图预览（点击失败结果里的「留证」打开） -->
+    <div class="modal-mask hide shot-mask" id="shot_modal">
+        <div class="shot-box">
+            <div class="flex items-center px-5 py-3 border-b border-gray-100">
+                <div class="w-8 h-8 rounded-lg bg-red-50 flex items-center justify-center mr-2.5">
+                    <i class="fas fa-camera text-red-500 text-sm"></i>
+                </div>
+                <h3 class="font-semibold text-gray-800 flex-1 text-sm">执行留证截图</h3>
+                <button id="shot_modal_close" class="w-8 h-8 rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-600">
+                    <i class="fas fa-xmark"></i>
+                </button>
+            </div>
+            <div class="p-4 bg-slate-100">
+                <img id="shot_image" class="shot-image" alt="执行留证截图">
+            </div>
+            <div class="px-5 py-3 text-xs text-gray-500">
+                截图由执行过程自动采集，用于核对模型当时的页面状态；超过 3 天的留证图会自动清理。
             </div>
         </div>
     </div>
@@ -476,6 +501,40 @@
     document.getElementById('clear_file').addEventListener('click', renderPicked);
 
     /* ---------------- 执行 ---------------- */
+    var shotModal = document.getElementById('shot_modal');
+    var shotImage = document.getElementById('shot_image');
+
+    function shotLink(url) {
+        return '<span class="shot-link" data-shot="' + esc(url) + '">' +
+            '<i class="fas fa-camera"></i>查看截图</span>';
+    }
+
+    function showShot(url) {
+        if (!url) return;
+        shotImage.src = url;
+        shotModal.classList.remove('hide');
+    }
+
+    function closeShot() {
+        shotModal.classList.add('hide');
+        shotImage.removeAttribute('src');
+    }
+
+    document.getElementById('shot_modal_close').addEventListener('click', closeShot);
+    shotModal.addEventListener('click', function (e) { if (e.target === shotModal) closeShot(); });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !shotModal.classList.contains('hide')) closeShot();
+    });
+    // 结果区是 innerHTML 动态生成的，用事件委托接单，避免每次渲染重新绑
+    document.getElementById('case_results').addEventListener('click', function (e) {
+        var link = e.target.closest ? e.target.closest('.shot-link') : null;
+        if (link) showShot(link.getAttribute('data-shot'));
+    });
+    shotImage.addEventListener('error', function () {
+        alert('这张留证截图已经不在了，可能超过 3 天被自动清理了');
+        closeShot();
+    });
+
     function statCard(label, value, color, icon) {
         return '<div class="border border-gray-100 rounded-xl p-4 flex items-center gap-3">' +
             '<div class="w-9 h-9 rounded-lg ' + color + ' flex items-center justify-center"><i class="fas ' + icon + '"></i></div>' +
@@ -493,9 +552,10 @@
             (s.target ? '<div class="text-xs text-gray-400 mt-1 mono">' + esc(s.target) + '</div>' : '');
         var wnote = s.error ? '<span class="text-xs text-red-500">' + esc(s.error) + '</span>'
             : '<span class="text-xs text-gray-600">' + esc(s.assert_result || '') + '</span>';
+        var shot = s.screenshot ? shotLink(s.screenshot) : '';
         return '<tr><td class="text-gray-400">' + s.step + '</td><td>' + req + '</td>' +
             '<td class="mono">' + (s.duration_ms ? s.duration_ms + ' ms' : '-') + '</td>' +
-            '<td>' + state + '</td><td>' + wnote + '</td></tr>';
+            '<td>' + state + '</td><td>' + wnote + '</td><td>' + shot + '</td></tr>';
     }
 
     function renderResult(data) {
@@ -507,13 +567,15 @@
             statCard('未执行/无从验证', stat.skipped || 0, 'bg-slate-100 text-slate-500', 'fa-circle-question');
         document.getElementById('run_note').textContent = data.login_note || '';
 
-        var head = '<tr><th>#</th><th>操作</th><th>耗时</th><th>结果</th><th>判定说明</th></tr>';
+        var head = '<tr><th>#</th><th>操作</th><th>耗时</th><th>结果</th><th>判定说明</th><th>留证</th></tr>';
 
         document.getElementById('case_results').innerHTML = (data.cases || []).map(function (c) {
             var cls = c.passed === true ? 'head-pass' : (c.passed === false ? 'head-fail' : 'head-skip');
             var pill = c.passed === true ? '<span class="pill pill-pass"><i class="fas fa-check"></i>通过</span>'
                 : (c.passed === false ? '<span class="pill pill-fail"><i class="fas fa-xmark"></i>失败</span>'
-                    : '<span class="pill pill-skip"><i class="fas fa-ban"></i>未执行</span>');
+                    : (c.executed === false
+                        ? '<span class="pill pill-skip"><i class="fas fa-ban"></i>未执行</span>'
+                        : '<span class="pill pill-skip"><i class="fas fa-magnifying-glass"></i>无从验证</span>'));
             var steps = (c.steps || []).length
                 ? '<table class="step-table"><thead>' + head + '</thead><tbody>' +
                 c.steps.map(stepRow).join('') + '</tbody></table>'
@@ -525,7 +587,8 @@
                 '<span class="pill pill-info">' + esc(c.model) + '</span>' +
                 '<span class="text-xs text-gray-400">' + esc(c.source) + (c.case_id ? ' · ID ' + esc(c.case_id) : '') + '</span>' +
                 '<span class="ml-auto text-xs text-gray-500">' + esc(c.summary || '') +
-                (c.duration_ms ? ' · ' + c.duration_ms + ' ms' : '') + '</span></div>' + steps + '</div>';
+                (c.duration_ms ? ' · ' + c.duration_ms + ' ms' : '') +
+                (c.screenshot ? shotLink(c.screenshot) : '') + '</span></div>' + steps + '</div>';
         }).join('');
         document.getElementById('result_wrap').classList.remove('hide');
         document.getElementById('result_wrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -533,7 +596,7 @@
 
     document.getElementById('btn_run').addEventListener('click', function () {
         var btn = this;
-        if (!confirm('网页自动化会真实打开浏览器操作页面，每轮把当前页面交给模型现场决策操作，一轮可连做几个操作，再叠加一次结论判定；每条用例最多 15 轮决策 + 1 次判定。确认执行？')) {
+        if (!confirm('网页自动化会通过 Playwright 驱动浏览器真实操作页面，每轮把页面快照交给模型现场决策，一轮最多两个操作，最后再叠加一次结论判定；每条用例最多 15 轮决策 + 1 次判定。确认执行？')) {
             return;
         }
         var fd = new FormData();
