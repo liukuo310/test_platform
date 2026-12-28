@@ -28,6 +28,7 @@ MIN_WITHDRAW_AMOUNT = Decimal("1.00")
 MAX_WITHDRAW_AMOUNT = Decimal("20000.00")
 WITHDRAW_FEE_RATE = Decimal("0.006")          # 提现手续费 0.6%
 MAX_FREEZE_TIMES = 3                           # 同一用户进行中提现单上限
+MAX_ACTIVE_TOKENS = 2                          # 同一账号最多保留的有效登录令牌数，超出挤掉最早登录的令牌
 
 
 class BizError(Exception):
@@ -81,6 +82,11 @@ def login(username, password):
             user=user, token=token,
             expire_time=timezone.now() + timedelta(hours=TOKEN_EXPIRE_HOURS),
         )
+        # 单账号并发登录数受限：超出上限时按登录先后挤掉最早的令牌
+        valid = AuthToken.objects.filter(user=user, is_valid=True).order_by("id")
+        extra = valid.count() - MAX_ACTIVE_TOKENS
+        if extra > 0:
+            AuthToken.objects.filter(id__in=[t.id for t in valid[:extra]]).update(is_valid=False)
         user.token = token
         user.login_count += 1
         user.save(update_fields=["token", "login_count", "update_time"])
