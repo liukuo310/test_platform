@@ -160,6 +160,54 @@
         </div>
     </div>
 
+    <!-- 修改生成用例弹窗 -->
+    <div id="edit_case_modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4" style="background: rgba(0,0,0,0.4);">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-4xl flex flex-col overflow-hidden" style="max-height: 90vh;">
+            <div class="flex items-center justify-between px-6 py-4 border-b border-gray-200">
+                <h3 class="text-xl font-bold text-gray-800"><i class="fas fa-pen text-purple-600 mr-2"></i>修改生成用例</h3>
+                <button type="button" id="edit_case_close_btn" class="text-gray-400 hover:text-red-600 px-2 py-1" title="关闭">
+                    <i class="fas fa-times text-xl"></i>
+                </button>
+            </div>
+            <div class="px-6 py-5 overflow-y-auto flex-1 space-y-4" id="edit_case_body">
+                <p id="edit_modal_error" class="hidden text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2"></p>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">用例名称</label>
+                        <input type="text" id="edit_case_name" maxlength="60" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">用例说明</label>
+                        <input type="text" id="edit_case_annotation" maxlength="60" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">所属模块</label>
+                        <input type="text" id="edit_case_model" maxlength="60" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">用例标签</label>
+                        <input type="text" id="edit_case_tag" maxlength="60" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 text-sm">
+                    </div>
+                </div>
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-sm font-medium text-gray-700">步骤列表</span>
+                        <button type="button" id="edit_add_step_btn" class="px-3 py-1.5 bg-white border border-purple-300 hover:bg-purple-50 text-purple-700 rounded-lg text-xs transition-all duration-200">
+                            <i class="fas fa-plus mr-1"></i>添加步骤
+                        </button>
+                    </div>
+                    <div id="edit_steps_list" class="space-y-3"></div>
+                </div>
+            </div>
+            <div class="flex justify-end gap-3 px-6 py-4 border-t border-gray-200 bg-gray-50">
+                <button type="button" id="edit_case_cancel_btn" class="px-4 py-2 bg-white border border-gray-300 hover:bg-gray-100 text-gray-700 rounded-lg text-sm transition-all duration-200">取消</button>
+                <button type="button" id="edit_case_save_btn" class="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg shadow text-sm transition-all duration-200">
+                    <i class="fas fa-check mr-1"></i>保存修改
+                </button>
+            </div>
+        </div>
+    </div>
+
     <script>
         // ---------- 工具函数 ----------
         function escapeHtml(str) {
@@ -404,9 +452,14 @@
                                 <span class="px-2 py-0.5 bg-gray-100 text-gray-600 rounded text-xs">${steps.length} 个步骤</span>
                             </div>
                         </div>
-                        <button type="button" class="delete-case-btn px-3 py-2 bg-gray-100 hover:bg-red-100 text-gray-500 hover:text-red-600 rounded-lg text-sm transition-all duration-200" title="删除该用例">
-                            <i class="fas fa-trash-alt"></i>
-                        </button>
+                        <div class="flex items-center gap-2 flex-shrink-0">
+                            <button type="button" class="edit-case-btn px-3 py-2 bg-gray-100 hover:bg-purple-100 text-gray-500 hover:text-purple-600 rounded-lg text-sm transition-all duration-200" title="修改该用例">
+                                <i class="fas fa-pen"></i>
+                            </button>
+                            <button type="button" class="delete-case-btn px-3 py-2 bg-gray-100 hover:bg-red-100 text-gray-500 hover:text-red-600 rounded-lg text-sm transition-all duration-200" title="删除该用例">
+                                <i class="fas fa-trash-alt"></i>
+                            </button>
+                        </div>
                     </div>
                     <div class="overflow-x-auto border border-gray-100 rounded-lg">
                         <table class="min-w-full text-sm">
@@ -428,9 +481,321 @@
                     renderGeneratedCases();
                     if (!generatedCases.length) document.getElementById('result_section').classList.add('hidden');
                 });
+                card.querySelector('.edit-case-btn').addEventListener('click', function() {
+                    openEditCaseModal(idx);
+                });
                 listEl.appendChild(card);
             });
         }
+
+        // ---------- 修改生成用例弹窗 ----------
+        const EDIT_STEP_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'];
+        let editingCaseIdx = -1;
+
+        function setFieldInvalid(el, invalid) {
+            el.style.borderColor = invalid ? '#ef4444' : '';
+            if (invalid) el.classList.add('edit-invalid');
+            else el.classList.remove('edit-invalid');
+        }
+
+        function clearInvalidFields() {
+            document.querySelectorAll('#edit_case_modal .edit-invalid').forEach(function(el) {
+                setFieldInvalid(el, false);
+            });
+        }
+
+        function showEditModalError(msg) {
+            const box = document.getElementById('edit_modal_error');
+            if (!box) return;
+            box.textContent = msg;
+            box.classList.remove('hidden');
+        }
+
+        function clearEditModalError() {
+            const box = document.getElementById('edit_modal_error');
+            if (!box) return;
+            box.classList.add('hidden');
+            box.textContent = '';
+        }
+
+        function renumberEditSteps() {
+            const list = document.getElementById('edit_steps_list');
+            const cards = list.querySelectorAll('.edit-step-card');
+            cards.forEach(function(card, i) {
+                card.querySelector('.edit-step-title').textContent = '步骤 ' + (i + 1);
+                card.querySelector('.edit-step-up').disabled = i === 0;
+                card.querySelector('.edit-step-down').disabled = i === cards.length - 1;
+            });
+            const empty = list.querySelector('.edit-steps-empty');
+            if (!cards.length) {
+                if (!empty) {
+                    const hint = document.createElement('div');
+                    hint.className = 'edit-steps-empty text-sm text-gray-400 text-center py-4';
+                    hint.textContent = '暂无步骤，点击右上角「添加步骤」新增';
+                    list.appendChild(hint);
+                }
+            } else if (empty) {
+                empty.remove();
+            }
+        }
+
+        function buildEditStepCard(step) {
+            const card = document.createElement('div');
+            card.className = 'edit-step-card border border-gray-200 rounded-lg p-3 bg-gray-50 space-y-2';
+            const apiId = Number(step.api_id) || 0;
+            const badge = apiId > 0
+                ? '<span class="px-2 py-0.5 bg-blue-100 text-blue-700 rounded-full text-xs">接口 ID ' + escapeHtml(apiId) + '</span>'
+                : '<span class="px-2 py-0.5 bg-orange-100 text-orange-700 rounded-full text-xs">建议新接口</span>';
+            const currentMethod = (step.method || 'GET').toUpperCase();
+            const methods = EDIT_STEP_METHODS.indexOf(currentMethod) === -1
+                ? EDIT_STEP_METHODS.concat([currentMethod]) : EDIT_STEP_METHODS;
+            const methodOpts = methods.map(function(m) {
+                return '<option value="' + m + '"' + (m === currentMethod ? ' selected' : '') + '>' + m + '</option>';
+            }).join('');
+            card.dataset.apiId = String(apiId);
+            card.dataset.origPath = step.api_path || '';
+            card.dataset.origMethod = currentMethod;
+            card.innerHTML = `
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <span class="edit-step-title text-sm font-semibold text-gray-700"></span>
+                        ${badge}
+                    </div>
+                    <div class="flex items-center gap-1">
+                        <button type="button" class="edit-step-up px-2 py-1 bg-white border border-gray-200 hover:bg-gray-100 text-gray-600 rounded text-xs disabled:opacity-40 disabled:cursor-not-allowed" title="上移"><i class="fas fa-arrow-up"></i></button>
+                        <button type="button" class="edit-step-down px-2 py-1 bg-white border border-gray-200 hover:bg-gray-100 text-gray-600 rounded text-xs disabled:opacity-40 disabled:cursor-not-allowed" title="下移"><i class="fas fa-arrow-down"></i></button>
+                        <button type="button" class="edit-step-remove px-2 py-1 bg-white border border-gray-200 hover:bg-red-100 text-gray-500 hover:text-red-600 rounded text-xs" title="删除该步骤"><i class="fas fa-trash-alt"></i></button>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-2">
+                    <div class="md:col-span-5">
+                        <label class="block text-xs text-gray-500 mb-1">接口名称${apiId > 0 ? ' <span class="text-gray-400">（已关联接口库，名称以接口库为准）</span>' : ''}</label>
+                        <input type="text" class="step-api-name w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 ${apiId > 0 ? 'bg-gray-100 text-gray-500 cursor-not-allowed' : ''}" maxlength="60" value="${escapeHtml(step.api_name || '')}" ${apiId > 0 ? 'disabled title="已关联接口库，名称以接口库为准"' : ''}>
+                    </div>
+                    <div class="md:col-span-3">
+                        <label class="block text-xs text-gray-500 mb-1">方法</label>
+                        <select class="step-method w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-purple-500">${methodOpts}</select>
+                    </div>
+                    <div class="md:col-span-4">
+                        <label class="block text-xs text-gray-500 mb-1">接口路径</label>
+                        <input type="text" class="step-api-path w-full px-3 py-2 border border-gray-300 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-purple-500" maxlength="60" value="${escapeHtml(step.api_path || '')}">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+                    <div>
+                        <label class="block text-xs text-gray-500 mb-1">Params（JSON）</label>
+                        <textarea rows="4" class="step-params w-full px-3 py-2 border border-gray-300 rounded-lg text-xs font-mono focus:outline-none focus:ring-2 focus:ring-purple-500">${escapeHtml(prettyJson(step.params))}</textarea>
+                    </div>
+                    <div>
+                        <label class="block text-xs text-gray-500 mb-1">Headers（JSON）</label>
+                        <textarea rows="4" class="step-headers w-full px-3 py-2 border border-gray-300 rounded-lg text-xs font-mono focus:outline-none focus:ring-2 focus:ring-purple-500">${escapeHtml(prettyJson(step.headers))}</textarea>
+                    </div>
+                    <div>
+                        <label class="block text-xs text-gray-500 mb-1">Body（JSON）</label>
+                        <textarea rows="4" class="step-body w-full px-3 py-2 border border-gray-300 rounded-lg text-xs font-mono focus:outline-none focus:ring-2 focus:ring-purple-500">${escapeHtml(prettyJson(step.body))}</textarea>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs text-gray-500 mb-1">断言结果</label>
+                    <input type="text" class="step-assert w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-purple-500" maxlength="60" value="${escapeHtml(step.assert_result || '')}">
+                </div>`;
+            ['params', 'headers', 'body'].forEach(function(f) {
+                const ta = card.querySelector('.step-' + f);
+                // 记录原始文本与原始值：未改动的字段直接沿用原值，避免误判非对象字符串
+                ta.dataset.orig = ta.value;
+                const origVal = step[f] == null ? {} : step[f];
+                try { ta.dataset.origJson = JSON.stringify(origVal); } catch (e) { ta.dataset.origJson = '{}'; }
+            });
+            const list = function() { return document.getElementById('edit_steps_list'); };
+            card.querySelector('.edit-step-remove').addEventListener('click', function() {
+                card.remove();
+                renumberEditSteps();
+            });
+            card.querySelector('.edit-step-up').addEventListener('click', function() {
+                const prev = card.previousElementSibling;
+                if (prev) {
+                    list().insertBefore(card, prev);
+                    renumberEditSteps();
+                }
+            });
+            card.querySelector('.edit-step-down').addEventListener('click', function() {
+                const next = card.nextElementSibling;
+                if (next) {
+                    list().insertBefore(next, card);
+                    renumberEditSteps();
+                }
+            });
+            return card;
+        }
+
+        function renderEditSteps(steps) {
+            const list = document.getElementById('edit_steps_list');
+            list.innerHTML = '';
+            (steps || []).forEach(function(step) {
+                list.appendChild(buildEditStepCard(step));
+            });
+            renumberEditSteps();
+        }
+
+        function openEditCaseModal(idx) {
+            const src = generatedCases[idx];
+            if (!src) return;
+            editingCaseIdx = idx;
+            // 深拷贝编辑副本：点「取消」直接丢弃，不影响已生成的用例
+            const draft = JSON.parse(JSON.stringify(src));
+            document.getElementById('edit_case_name').value = draft.name || '';
+            document.getElementById('edit_case_annotation').value = draft.annotation || '';
+            document.getElementById('edit_case_model').value = draft.model || '';
+            document.getElementById('edit_case_tag').value = draft.tag || '';
+            renderEditSteps(draft.steps || []);
+            clearEditModalError();
+            clearInvalidFields();
+            document.getElementById('edit_case_modal').classList.remove('hidden');
+        }
+
+        function closeEditCaseModal() {
+            editingCaseIdx = -1;
+            document.getElementById('edit_case_modal').classList.add('hidden');
+        }
+
+        function parseJsonField(el, label, errors) {
+            const raw = el.value.trim();
+            if (!raw) return {};
+            // 没改过的字段沿用原始值（原值可能是字符串）
+            if (raw === (el.dataset.orig || '').trim() && el.dataset.origJson) {
+                try { return JSON.parse(el.dataset.origJson); } catch (e) { /* 回落到按输入解析 */ }
+            }
+            let val;
+            try {
+                val = JSON.parse(raw);
+            } catch (e) {
+                errors.push(label + ' 不是合法的 JSON');
+                setFieldInvalid(el, true);
+                return null;
+            }
+            if (val === null || typeof val !== 'object' || Array.isArray(val)) {
+                errors.push(label + ' 需为 JSON 对象（形如 {"key": "value"}）');
+                setFieldInvalid(el, true);
+                return null;
+            }
+            return val;
+        }
+
+        function collectEditSteps() {
+            const list = document.getElementById('edit_steps_list');
+            const cards = Array.from(list.querySelectorAll('.edit-step-card'));
+            const errors = [];
+            const steps = [];
+            cards.forEach(function(card, i) {
+                const prefix = '第 ' + (i + 1) + ' 步';
+                const apiNameEl = card.querySelector('.step-api-name');
+                const methodEl = card.querySelector('.step-method');
+                const pathEl = card.querySelector('.step-api-path');
+                const assertEl = card.querySelector('.step-assert');
+
+                const apiPath = pathEl.value.trim();
+                const rawPath = apiPath.replace(/^\/+/, '').replace(/\/+$/, '');
+                const method = (methodEl.value || 'GET').toUpperCase();
+                if (!rawPath) {
+                    errors.push(prefix + '：请填写接口路径');
+                    setFieldInvalid(pathEl, true);
+                } else if (rawPath.length > 59) {
+                    errors.push(prefix + '：接口路径最长 59 个字符（导入时会自动补上末尾的 /）');
+                    setFieldInvalid(pathEl, true);
+                }
+                if (assertEl.value.length > 60) {
+                    errors.push(prefix + '：断言结果最长 60 个字符');
+                    setFieldInvalid(assertEl, true);
+                }
+                const params = parseJsonField(card.querySelector('.step-params'), prefix + ' 的 Params', errors);
+                const headers = parseJsonField(card.querySelector('.step-headers'), prefix + ' 的 Headers', errors);
+                const body = parseJsonField(card.querySelector('.step-body'), prefix + ' 的 Body', errors);
+
+                // 接口路径或方法被改动后不再沿用原接口编号，交给导入接口按「方法 + 路径」重新匹配
+                let apiId = Number(card.dataset.apiId) || 0;
+                const origPath = (card.dataset.origPath || '').replace(/^\/+/, '').replace(/\/+$/, '');
+                const origMethod = (card.dataset.origMethod || '').toUpperCase();
+                if (apiId > 0 && (rawPath !== origPath || method !== origMethod)) apiId = 0;
+
+                steps.push({
+                    api_id: apiId,
+                    api_name: apiNameEl.value.trim(),
+                    api_path: apiPath,
+                    method: method,
+                    params: params === null ? {} : params,
+                    headers: headers === null ? {} : headers,
+                    body: body === null ? {} : body,
+                    assert_result: assertEl.value.trim()
+                });
+            });
+            return { steps: steps, errors: errors };
+        }
+
+        function saveEditCaseModal() {
+            if (editingCaseIdx < 0 || !generatedCases[editingCaseIdx]) {
+                closeEditCaseModal();
+                return;
+            }
+            clearEditModalError();
+            clearInvalidFields();
+            const errors = [];
+            const nameEl = document.getElementById('edit_case_name');
+            const annEl = document.getElementById('edit_case_annotation');
+            const modelEl = document.getElementById('edit_case_model');
+            const tagEl = document.getElementById('edit_case_tag');
+            const name = nameEl.value.trim();
+            if (!name) {
+                errors.push('请填写用例名称');
+                setFieldInvalid(nameEl, true);
+            }
+            [['用例名称', nameEl], ['用例说明', annEl], ['所属模块', modelEl], ['用例标签', tagEl]].forEach(function(pair) {
+                if (pair[1].value.length > 60) {
+                    errors.push(pair[0] + '最长 60 个字符');
+                    setFieldInvalid(pair[1], true);
+                }
+            });
+            const collected = collectEditSteps();
+            const allErrors = errors.concat(collected.errors);
+            if (allErrors.length) {
+                showEditModalError('保存失败：' + allErrors[0] + (allErrors.length > 1 ? '（共 ' + allErrors.length + ' 处，已标红）' : ''));
+                return;
+            }
+            const caseData = generatedCases[editingCaseIdx];
+            caseData.name = name;
+            caseData.annotation = annEl.value.trim();
+            caseData.model = modelEl.value.trim();
+            caseData.tag = tagEl.value.trim();
+            caseData.steps = collected.steps;
+            closeEditCaseModal();
+            renderGeneratedCases();
+        }
+
+        document.getElementById('edit_add_step_btn').addEventListener('click', function() {
+            const list = document.getElementById('edit_steps_list');
+            list.appendChild(buildEditStepCard({
+                api_id: 0, api_name: '', method: 'GET', api_path: '',
+                params: {}, headers: {}, body: {}, assert_result: ''
+            }));
+            renumberEditSteps();
+            const cards = list.querySelectorAll('.edit-step-card');
+            if (cards.length) cards[cards.length - 1].querySelector('.step-api-name').focus();
+        });
+        document.getElementById('edit_case_save_btn').addEventListener('click', saveEditCaseModal);
+        document.getElementById('edit_case_cancel_btn').addEventListener('click', closeEditCaseModal);
+        document.getElementById('edit_case_close_btn').addEventListener('click', closeEditCaseModal);
+        document.getElementById('edit_case_modal').addEventListener('click', function(e) {
+            if (e.target === this) closeEditCaseModal();
+        });
+        ['input', 'change'].forEach(function(evt) {
+            document.getElementById('edit_case_modal').addEventListener(evt, function(e) {
+                if (e.target.classList && e.target.classList.contains('edit-invalid')) setFieldInvalid(e.target, false);
+            });
+        });
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape' && !document.getElementById('edit_case_modal').classList.contains('hidden')) {
+                closeEditCaseModal();
+            }
+        });
 
         document.getElementById('generate_btn').addEventListener('click', doGenerate);
         document.getElementById('regenerate_btn').addEventListener('click', doGenerate);
